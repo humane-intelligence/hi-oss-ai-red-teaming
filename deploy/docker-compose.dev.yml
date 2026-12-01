@@ -133,7 +133,7 @@ services:
   # `monitoring` role (pg_monitor, read-only stats access — see
   # ../monitoring/README.md), created manually on the box (no `make seedlocal` here).
   postgres-exporter:
-    image: quay.io/prometheuscommunity/postgres-exporter:v0.15.0
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
     profiles: ["monitoring"]
     restart: unless-stopped
     environment:
