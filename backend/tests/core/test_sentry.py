@@ -1,6 +1,7 @@
 """Tests for app.core.sentry — opt-in Sentry init and end-to-end error reporting."""
 
 import json
+import logging
 import re
 from collections.abc import Iterator
 from typing import Any
@@ -203,3 +204,54 @@ def test_local_variables_are_not_captured(sentry_events: list[Event]) -> None:
     assert response.status_code == 500
     assert len(sentry_events) == 1
     assert "838102050" not in json.dumps(sentry_events[0], default=str)
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_reset_logging")
+def test_500_event_carries_no_cookies_auth_or_secret_query_values(sentry_events: list[Event]) -> None:
+    """SDK 3's data-collection defaults send cookies and query values; ours don't.
+
+    Pins the explicit `data_collection` against a future default flip. Asserts on the
+    event's `request` rather than the whole event: Sentry quotes the frame's source lines
+    as context, so any literal in this test body would show up there regardless.
+    """
+    configure_logging(make_settings(log_format="json"))
+    init_sentry(make_settings(sentry_dsn=SecretStr("http://public@localhost/1")))
+
+    app = FastAPI()
+    app.add_middleware(LoggingMiddleware)
+    register_error_handlers(app)
+
+    @app.get("/boom")
+    def _boom() -> None:
+        raise RuntimeError("unhandled")
+
+    client = TestClient(app, raise_server_exceptions=False)
+    client.cookies.set("session", "cookie-secret")
+
+    response = client.get("/boom?invite_token=query-secret", headers={"Authorization": "Bearer header-secret"})
+    assert response.status_code == 500
+    assert len(sentry_events) == 1
+    event = sentry_events[0]
+    request = json.dumps(event["request"], default=str)
+    for leaked in ("cookie-secret", "query-secret", "header-secret"):
+        assert leaked not in request
+    assert "cookies" not in event["request"]
+    assert "user" not in event
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_reset_logging")
+def test_error_logs_still_create_events(sentry_events: list[Event]) -> None:
+    """SDK 3 dropped the logging integration from the defaults; a swallowed failure that
+    is only logged (e.g. `send_email_best_effort`) must still reach error reporting.
+    """
+    configure_logging(make_settings(log_format="json"))
+    init_sentry(make_settings(sentry_dsn=SecretStr("http://public@localhost/1")))
+
+    try:
+        raise RuntimeError("best-effort failure")
+    except RuntimeError:
+        logging.getLogger("app.core.email").exception("send_email_best_effort_failed")
+
+    assert len(sentry_events) == 1
