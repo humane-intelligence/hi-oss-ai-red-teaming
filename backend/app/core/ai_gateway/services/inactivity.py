@@ -76,7 +76,7 @@ async def _claim(session: AsyncSession, model_id: UUID, *, now: datetime) -> boo
         # `updated_at` pinned for the same reason as the dispatch stamps: a system write.
         .values(inactivity_alerted_at=now, updated_at=col(AiModel.updated_at))
     )
-    return bool(result.rowcount)  # ty: ignore[unresolved-attribute]  # CursorResult at runtime
+    return bool(result.rowcount)  # ty: ignore[missing-attribute]  # CursorResult at runtime
 
 
 def _permission_holders(permission: Permission) -> SelectOfScalar[UUID]:

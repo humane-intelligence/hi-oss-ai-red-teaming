@@ -122,7 +122,7 @@ async def unassign_group_models_for_model(session: AsyncSession, model_id: UUID,
         .values(deleted_at=func.now(), deleted_by_id=by_id)
     )
     result = await session.execute(statement)
-    return result.rowcount  # ty: ignore[unresolved-attribute]  # CursorResult at runtime; execute() is typed as Result
+    return result.rowcount  # ty: ignore[missing-attribute]  # CursorResult at runtime; execute() is typed as Result
 
 
 async def assert_model_assignable_to_group(session: AsyncSession, *, group_id: UUID, model_id: UUID) -> None:

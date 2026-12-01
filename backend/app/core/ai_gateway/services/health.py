@@ -139,11 +139,11 @@ async def run_health_check(
             )
             .values(capability_mismatch=mismatch)
         )
-        capability_written = capability_result.rowcount > 0  # ty: ignore[unresolved-attribute]
+        capability_written = capability_result.rowcount > 0  # ty: ignore[missing-attribute]
     await session.commit()
     # Observability: the outcome lives only on a mutable row, so log it (no reaper watches this).
     # `rowcount` is on the CursorResult at runtime; execute() is typed as the base Result.
-    if result.rowcount == 0:  # ty: ignore[unresolved-attribute]
+    if result.rowcount == 0:  # ty: ignore[missing-attribute]
         logger.info("health_check.superseded", model_id=str(model_id))
     else:
         logger.info(

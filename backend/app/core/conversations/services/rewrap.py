@@ -104,7 +104,7 @@ async def _rewrap_row(session: AsyncSession, message_id: UUID, stale: str, setti
         # case `seal_content` declines to seal.
         .values(content=fresh, content_encrypted=encrypted, updated_at=Message.updated_at)
     )
-    return result.rowcount > 0  # ty: ignore[unresolved-attribute]  # CursorResult at runtime
+    return result.rowcount > 0  # ty: ignore[missing-attribute]  # CursorResult at runtime
 
 
 async def rewrap_message_content(

@@ -29,4 +29,4 @@ def evaluation_models_loader() -> Load:
     #     `EvaluationAiModel.ai_model`) are narrower than the stub's declared param.
     #   invalid-return-type — the chained `.selectinload` is typed as `_AbstractLoad`,
     #     but the runtime value is the concrete `Load` this function returns.
-    return selectinload(Evaluation.models).selectinload(EvaluationAiModel.ai_model)  # ty: ignore[invalid-argument-type, invalid-return-type]
+    return selectinload(Evaluation.models).selectinload(EvaluationAiModel.ai_model)  # ty: ignore[invalid-argument-type, invalid-explicit-return]
