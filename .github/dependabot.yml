@@ -105,6 +105,13 @@ updates:
       prefix: deps
     labels:
       - dependencies
+    ignore:
+      # A Postgres major is a data migration, not a bump: the dev box keeps its cluster on
+      # a volume (the 19 image would start on an empty one), and the local stack and the
+      # managed instances must move together. Take minors; do majors as a planned upgrade.
+      - dependency-name: "postgres"
+        update-types:
+          - version-update:semver-major
     groups:
       docker-deploy-non-major:
         update-types:
