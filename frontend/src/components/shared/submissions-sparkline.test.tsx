@@ -26,7 +26,7 @@ describe('SubmissionsSparkline', () => {
     // that is not on the picture, even though the totals mention it.
     const swatches = screen.getAllByTestId('chart-caption-swatch')
     expect(swatches).toHaveLength(1)
-    expect(swatches[0]).toHaveStyle({ backgroundColor: 'var(--color-muted-foreground)' })
+    expect(swatches[0]?.style.backgroundColor).toBe('var(--color-muted-foreground)')
     expect(screen.getByText('submissions')).toBeInTheDocument()
   })
 

@@ -71,7 +71,7 @@ describe('ChartCaption', () => {
     expect(screen.getByText('submissions')).toBeInTheDocument()
     const swatches = screen.getAllByTestId('chart-caption-swatch')
     expect(swatches).toHaveLength(1)
-    expect(swatches[0]).toHaveStyle({ backgroundColor: 'var(--color-muted-foreground)' })
+    expect(swatches[0]?.style.backgroundColor).toBe('var(--color-muted-foreground)')
   })
 
   it('draws no swatches for a chart that keys its own series', () => {
