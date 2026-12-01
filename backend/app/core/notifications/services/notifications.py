@@ -83,7 +83,7 @@ async def mark_notifications(session: AsyncSession, *, user_id: UUID, ids: Seque
         statement = statement.where(col(Notification.id).in_(ids))
     statement = statement.values(read_at=func.now() if read else None)
     result = await session.execute(statement)
-    return result.rowcount  # ty: ignore[unresolved-attribute]  # CursorResult at runtime; execute() is typed as Result
+    return result.rowcount  # ty: ignore[missing-attribute]  # CursorResult at runtime; execute() is typed as Result
 
 
 async def create_notification(

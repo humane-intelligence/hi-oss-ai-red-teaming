@@ -217,7 +217,7 @@ async def _run_export_job(job_id: UUID, *, retries: int, max_retries: int) -> di
             .values(status=ExportJobStatus.RUNNING)
         )
         await session.commit()
-        if claimed.rowcount == 0:  # ty: ignore[unresolved-attribute]  # CursorResult at runtime
+        if claimed.rowcount == 0:  # ty: ignore[missing-attribute]  # CursorResult at runtime
             await session.refresh(job)
             logger.info("exports.job.skip", job_id=str(job_id), status=job.status.value)
             return {"status": job.status.value}
@@ -263,7 +263,7 @@ async def _run_export_job(job_id: UUID, *, retries: int, max_retries: int) -> di
                     expires_at=datetime.now(UTC) + timedelta(seconds=get_settings().export_job_ttl_seconds),
                 )
             )
-            if finalized.rowcount != 0:  # ty: ignore[unresolved-attribute]  # CursorResult at runtime
+            if finalized.rowcount != 0:  # ty: ignore[missing-attribute]  # CursorResult at runtime
                 # Announce inside the same transaction as the READY flip so a rolled-back
                 # finalize emits nothing (only the CAS winner — not a superseded row). Best-effort
                 # (`_announce`): a notify blip must not undo the just-generated export.
@@ -279,7 +279,7 @@ async def _run_export_job(job_id: UUID, *, retries: int, max_retries: int) -> di
                     succeeded=True,
                 )
             await session.commit()
-            if finalized.rowcount == 0:  # ty: ignore[unresolved-attribute]  # CursorResult at runtime
+            if finalized.rowcount == 0:  # ty: ignore[missing-attribute]  # CursorResult at runtime
                 with contextlib.suppress(*STORAGE_ERRORS):
                     await storage.delete(file_key)
                 await session.refresh(job)
@@ -324,7 +324,7 @@ async def _handle_run_failure(
             .values(status=ExportJobStatus.PENDING)
         )
         await session.commit()
-        if requeued.rowcount != 0:  # ty: ignore[unresolved-attribute]  # CursorResult at runtime
+        if requeued.rowcount != 0:  # ty: ignore[missing-attribute]  # CursorResult at runtime
             logger.warning("exports.job.retry", job_id=str(job_id), error=str(exc), retries=retries)
             raise exc  # propagate so Celery's autoretry_for schedules the retry with backoff
         superseded = await session.get(ExportJob, job_id)
@@ -349,7 +349,7 @@ async def _handle_run_failure(
             expires_at=datetime.now(UTC) + timedelta(seconds=get_settings().export_job_ttl_seconds),
         )
     )
-    if terminated.rowcount != 0:  # ty: ignore[unresolved-attribute]  # CursorResult at runtime
+    if terminated.rowcount != 0:  # ty: ignore[missing-attribute]  # CursorResult at runtime
         await _announce(
             session,
             job_id=job_id,

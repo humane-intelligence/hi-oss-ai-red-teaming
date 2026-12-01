@@ -57,7 +57,7 @@ def reap_orphaned_streaming_messages() -> dict[str, int]:
                 extra=col(Message.extra).op("||")(cast(_REAPER_PROVENANCE, JSONB)),
             )
         )
-        reaped: int = result.rowcount  # ty: ignore[unresolved-attribute]  # CursorResult at runtime
+        reaped: int = result.rowcount  # ty: ignore[missing-attribute]  # CursorResult at runtime
     if reaped:
         logger.info("conversations.reaper.swept", reaped=reaped)
     return {"reaped": reaped}

@@ -435,7 +435,7 @@ async def finalize_message(
         .where(col(Message.id) == message_id, col(Message.status) == MessageStatus.STREAMING)
         .values(**values)
     )
-    return result.rowcount > 0  # ty: ignore[unresolved-attribute]  # CursorResult at runtime; execute() is typed as Result
+    return result.rowcount > 0  # ty: ignore[missing-attribute]  # CursorResult at runtime; execute() is typed as Result
 
 
 async def _replay(session: AsyncSession, conversation: Conversation, client_message_id: UUID) -> OpenedTurn | None:

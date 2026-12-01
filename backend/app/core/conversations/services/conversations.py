@@ -469,7 +469,7 @@ async def soft_delete_conversations_for_assignment(
     )
     result = await session.execute(statement)
     await soft_delete_empty_groups(session, affected_groups, by_id=by_id)
-    return result.rowcount  # ty: ignore[unresolved-attribute]  # CursorResult at runtime; execute() is typed as Result
+    return result.rowcount  # ty: ignore[missing-attribute]  # CursorResult at runtime; execute() is typed as Result
 
 
 async def soft_delete_conversations_for_model(session: AsyncSession, model_id: UUID, *, by_id: UUID) -> int:
@@ -500,4 +500,4 @@ async def soft_delete_conversations_for_model(session: AsyncSession, model_id: U
     )
     result = await session.execute(statement)
     await soft_delete_empty_groups(session, affected_groups, by_id=by_id)
-    return result.rowcount  # ty: ignore[unresolved-attribute]  # CursorResult at runtime; execute() is typed as Result
+    return result.rowcount  # ty: ignore[missing-attribute]  # CursorResult at runtime; execute() is typed as Result

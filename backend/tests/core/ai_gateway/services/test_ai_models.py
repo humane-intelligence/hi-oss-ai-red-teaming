@@ -198,10 +198,10 @@ _GENERIC_DUPLICATE_DETAIL = "A model with this name, or this model_alias, alread
 
 def _unique_violation_orig(constraint_name: str | None) -> Exception:
     driver_exc = Exception("unique violation")
-    driver_exc.constraint_name = constraint_name  # ty: ignore[unresolved-attribute]
+    driver_exc.constraint_name = constraint_name  # ty: ignore[missing-attribute]
     orig = Exception("wrapped")
     orig.__cause__ = driver_exc
-    orig.sqlstate = "23505"  # ty: ignore[unresolved-attribute]
+    orig.sqlstate = "23505"  # ty: ignore[missing-attribute]
     return orig
 
 
@@ -227,10 +227,10 @@ def test_duplicate_conflict_ignores_non_unique_violation_with_matching_constrain
     # so it can share a literal name with `ix_ai_models_name` without either
     # creation failing — the sqlstate gate is what keeps this off the name branch.
     driver_exc = Exception("check violation")
-    driver_exc.constraint_name = "ix_ai_models_name"  # ty: ignore[unresolved-attribute]
+    driver_exc.constraint_name = "ix_ai_models_name"  # ty: ignore[missing-attribute]
     orig = Exception("wrapped")
     orig.__cause__ = driver_exc
-    orig.sqlstate = "23514"  # ty: ignore[unresolved-attribute]
+    orig.sqlstate = "23514"  # ty: ignore[missing-attribute]
 
     conflict = _duplicate_conflict(IntegrityError("INSERT ...", {}, orig))
 
