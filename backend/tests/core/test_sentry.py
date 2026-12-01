@@ -68,9 +68,11 @@ def test_init_sentry_initializes_with_dsn(monkeypatch: pytest.MonkeyPatch) -> No
     assert call["release"] == "deadbee"
     assert "send_default_pii" not in call
     assert call["max_request_body_size"] == "never"
+    assert call["attach_stacktrace"] is False
     assert call["data_collection"] == {
         "user_info": False,
         "cookies": {"mode": "off"},
+        "http_headers": {"request": {"mode": "denylist", "terms": ["forwarded", "real-ip"]}},
         "http_bodies": [],
         "gen_ai": {"inputs": False, "outputs": False},
         "mcp": {"inputs": False, "outputs": False},
@@ -82,6 +84,10 @@ def test_init_sentry_initializes_with_dsn(monkeypatch: pytest.MonkeyPatch) -> No
     assert call["trace_propagation_targets"] == []
     logging_integration, starlette, fastapi = call["integrations"]
     assert isinstance(logging_integration, LoggingIntegration)
+    # Private, but pinned by the lockfile: no Sentry Logs handler, events from ERROR up.
+    assert logging_integration._logs_handler is None
+    assert logging_integration._event_handler is not None
+    assert logging_integration._event_handler.level == logging.ERROR
     assert isinstance(starlette, StarletteIntegration)
     assert isinstance(fastapi, FastApiIntegration)
     assert starlette.failed_request_status_codes == {500}
@@ -208,12 +214,13 @@ def test_local_variables_are_not_captured(sentry_events: list[Event]) -> None:
 
 @pytest.mark.unit
 @pytest.mark.usefixtures("_reset_logging")
-def test_500_event_carries_no_cookies_auth_or_secret_query_values(sentry_events: list[Event]) -> None:
-    """SDK 3's data-collection defaults send cookies and query values; ours don't.
+def test_500_event_carries_no_cookies_or_client_ip(sentry_events: list[Event]) -> None:
+    """Pins the explicit `data_collection` where it differs from SDK 3's defaults.
 
-    Pins the explicit `data_collection` against a future default flip. Asserts on the
-    event's `request` rather than the whole event: Sentry quotes the frame's source lines
-    as context, so any literal in this test body would show up there regardless.
+    The names are deliberately ones the SDK's built-in denylist doesn't match (a `prefs`
+    cookie, the proxy's client-IP headers), so the test fails if our settings go. Asserts
+    on the event's `request` rather than the whole event: Sentry quotes the frame's source
+    lines as context, so any literal in this test body would show up there regardless.
     """
     configure_logging(make_settings(log_format="json"))
     init_sentry(make_settings(sentry_dsn=SecretStr("http://public@localhost/1")))
@@ -227,17 +234,16 @@ def test_500_event_carries_no_cookies_auth_or_secret_query_values(sentry_events:
         raise RuntimeError("unhandled")
 
     client = TestClient(app, raise_server_exceptions=False)
-    client.cookies.set("session", "cookie-secret")
+    client.cookies.set("prefs", "cookie-secret")
 
-    response = client.get("/boom?invite_token=query-secret", headers={"Authorization": "Bearer header-secret"})
+    response = client.get("/boom", headers={"X-Forwarded-For": "203.0.113.7", "X-Real-IP": "203.0.113.8"})
     assert response.status_code == 500
     assert len(sentry_events) == 1
-    event = sentry_events[0]
-    request = json.dumps(event["request"], default=str)
-    for leaked in ("cookie-secret", "query-secret", "header-secret"):
-        assert leaked not in request
-    assert "cookies" not in event["request"]
-    assert "user" not in event
+    request = sentry_events[0]["request"]
+    dumped = json.dumps(request, default=str)
+    for leaked in ("cookie-secret", "203.0.113.7", "203.0.113.8"):
+        assert leaked not in dumped
+    assert "cookies" not in request
 
 
 @pytest.mark.unit
