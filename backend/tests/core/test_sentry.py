@@ -255,3 +255,35 @@ def test_error_logs_still_create_events(sentry_events: list[Event]) -> None:
         logging.getLogger("app.core.email").exception("send_email_best_effort_failed")
 
     assert len(sentry_events) == 1
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_reset_logging")
+def test_httpx_request_logs_stay_out_of_breadcrumbs(
+    sentry_events: list[Event], caplog: pytest.LogCaptureFixture
+) -> None:
+    """httpx logs every request's full URL — an API key in the query string included — at
+    INFO, the default breadcrumb level.
+
+    litellm, once imported, lowers that logger to WARNING and redacts query strings in
+    its records, which covers its own calls but no other httpx client (and only while
+    litellm keeps doing it). The level is pinned back to INFO, and the check is on the
+    breadcrumb category rather than the value, so the test exercises our filter alone.
+    """
+    configure_logging(make_settings(log_format="json"))
+    init_sentry(make_settings(sentry_dsn=SecretStr("http://public@localhost/1")))
+    caplog.set_level(logging.INFO, logger="httpx")
+
+    logging.getLogger("httpx").info("HTTP Request: POST https://provider.example/v1?key=%s", "provider-api-key")
+    logging.getLogger("app.core.ai_gateway").info("breadcrumb that should stay")
+    try:
+        raise RuntimeError("provider call failed")
+    except RuntimeError:
+        logging.getLogger("app.core.ai_gateway").exception("provider_call_failed")
+
+    assert len(sentry_events) == 1
+    breadcrumbs = sentry_events[0]["breadcrumbs"]
+    assert isinstance(breadcrumbs, dict)
+    categories = [crumb["category"] for crumb in breadcrumbs["values"]]
+    assert "app.core.ai_gateway" in categories
+    assert "httpx" not in categories

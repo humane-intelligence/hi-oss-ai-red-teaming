@@ -85,5 +85,9 @@ def init_sentry(settings: Settings) -> None:
         # (DedupeIntegration can't collapse them — its ContextVar doesn't survive the
         # threadpool/middleware boundary between the two capture points).
         ignore_logger_for_events("app.core.error_handlers")
+        # httpx logs every request's full URL at INFO, and some providers take the API key
+        # as a query parameter (Google AI Studio's `?key=`). litellm quiets and redacts its
+        # own calls, but only as an import side effect; keep httpx out of breadcrumbs anyway.
+        ignore_logger_for_events("httpx")
     except Exception:
         logger.exception("sentry_init_failed")
