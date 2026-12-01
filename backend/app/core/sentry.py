@@ -1,8 +1,11 @@
 """Sentry error reporting — opt-in via `SENTRY_DSN`; a no-op when unset."""
 
+import logging
+
 import sentry_sdk
 from sentry_sdk.integrations.fastapi import FastApiIntegration
-from sentry_sdk.integrations.logging import ignore_logger
+from sentry_sdk.integrations.logging import LoggingIntegration
+from sentry_sdk.integrations.logging import ignore_logger_for_events
 from sentry_sdk.integrations.starlette import StarletteIntegration
 
 from app.core.config import Settings
@@ -29,15 +32,18 @@ def init_sentry(settings: Settings) -> None:
     integrations attach their `failed_request_status_codes` filter by patching the
     middleware stack at init, and the stack is assembled lazily on the first (lifespan)
     ASGI scope — after a lifespan-time init would have run, leaving the filter inert.
-    `max_request_body_size="never"` keeps request bodies (red-team prompts) out of
-    events: the SDK's default data collection includes them. User info stays off by that
-    same default (`send_default_pii` is deprecated since 2.72 and warns when set at all).
-    `include_local_variables=False` because no data-collection setting touches per-frame
-    local variables: a traceback crossing
-    asyncpg/SQLAlchemy internals (e.g. a DB-down connection error) both blows past
-    GlitchTip's envelope size limit (silently dropped — the SDK doesn't surface ingest
-    errors without `debug=True`) and risks shipping secrets that happen to be in scope
-    (asyncpg's own `_connect_addr` holds the DB password as a local, for one).
+
+    `data_collection` is spelled out in full because SDK 3's defaults collect user
+    info, cookies, query values and HTTP bodies — incoming (red-team prompts) and
+    outgoing (litellm's calls to target models, prompts again). Bodies, user info,
+    cookies, LLM inputs/outputs, SQL parameters and task arguments are all off; headers
+    and query params keep the SDK's denylist (auth/token/session/... become
+    `[Filtered]`). `max_request_body_size="never"` stays as a second lock on bodies.
+    `stack_frame_variables` is off because a traceback crossing asyncpg/SQLAlchemy
+    internals (e.g. a DB-down connection error) both blows past GlitchTip's envelope
+    size limit (silently dropped — the SDK doesn't surface ingest errors without
+    `debug=True`) and risks shipping secrets that happen to be in scope (asyncpg's own
+    `_connect_addr` holds the DB password as a local, for one).
 
     `sentry_sdk.init` raises synchronously on a malformed DSN (`BadDsn`, a `ValueError`)
     — caught here so a typo'd `SENTRY_DSN` degrades to "no error reporting" instead of
@@ -52,12 +58,24 @@ def init_sentry(settings: Settings) -> None:
             environment=settings.environment,
             release=display_version(settings.git_sha),
             max_request_body_size="never",
-            include_local_variables=False,
+            data_collection={
+                "user_info": False,
+                "cookies": {"mode": "off"},
+                "http_bodies": [],
+                "gen_ai": {"inputs": False, "outputs": False},
+                "mcp": {"inputs": False, "outputs": False},
+                "database_query_data": False,
+                "queues": False,
+                "stack_frame_variables": False,
+            },
             traces_sample_rate=0.0,
             # No outbound trace headers: litellm calls reach externally-registered,
             # untrusted target-model endpoints — don't leak sentry-trace/baggage there.
             trace_propagation_targets=[],
             integrations=[
+                # SDK 3 no longer enables this; ERROR logs (e.g. swallowed best-effort
+                # failures) must keep creating events, and log records are not shipped.
+                LoggingIntegration(level=None, event_level=logging.ERROR),
                 StarletteIntegration(failed_request_status_codes=_REPORTED_STATUS_CODES),
                 FastApiIntegration(failed_request_status_codes=_REPORTED_STATUS_CODES),
             ],
@@ -66,6 +84,6 @@ def init_sentry(settings: Settings) -> None:
         # integration already captures; without this each 500 is reported twice
         # (DedupeIntegration can't collapse them — its ContextVar doesn't survive the
         # threadpool/middleware boundary between the two capture points).
-        ignore_logger("app.core.error_handlers")
+        ignore_logger_for_events("app.core.error_handlers")
     except Exception:
         logger.exception("sentry_init_failed")

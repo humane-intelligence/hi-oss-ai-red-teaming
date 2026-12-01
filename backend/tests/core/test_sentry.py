@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sentry_sdk.integrations.fastapi import FastApiIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
 from sentry_sdk.transport import Transport
 from sentry_sdk.types import Event
@@ -66,10 +67,20 @@ def test_init_sentry_initializes_with_dsn(monkeypatch: pytest.MonkeyPatch) -> No
     assert call["release"] == "deadbee"
     assert "send_default_pii" not in call
     assert call["max_request_body_size"] == "never"
-    assert call["include_local_variables"] is False
+    assert call["data_collection"] == {
+        "user_info": False,
+        "cookies": {"mode": "off"},
+        "http_bodies": [],
+        "gen_ai": {"inputs": False, "outputs": False},
+        "mcp": {"inputs": False, "outputs": False},
+        "database_query_data": False,
+        "queues": False,
+        "stack_frame_variables": False,
+    }
     assert call["traces_sample_rate"] == 0.0
     assert call["trace_propagation_targets"] == []
-    starlette, fastapi = call["integrations"]
+    logging_integration, starlette, fastapi = call["integrations"]
+    assert isinstance(logging_integration, LoggingIntegration)
     assert isinstance(starlette, StarletteIntegration)
     assert isinstance(fastapi, FastApiIntegration)
     assert starlette.failed_request_status_codes == {500}
@@ -130,8 +141,8 @@ def test_reports_unhandled_500_with_request_id_not_502(sentry_events: list[Event
     `LoggingMiddleware` puts `request_id` on the captured event.
     """
     # Configure logging so the catch-all's logger.exception emits a record the
-    # LoggingIntegration would turn into a second event — the duplicate `ignore_logger`
-    # suppresses. Without this the "== 1" assertion below would pass trivially.
+    # LoggingIntegration would turn into a second event — the duplicate
+    # `ignore_logger_for_events` suppresses. Without this the "== 1" assertion below would pass trivially.
     configure_logging(make_settings(log_format="json"))
     init_sentry(make_settings(sentry_dsn=SecretStr("http://public@localhost/1")))
 
@@ -161,17 +172,15 @@ def test_reports_unhandled_500_with_request_id_not_502(sentry_events: list[Event
     # request_id comes from LoggingMiddleware's set_tag (a 32-char uuid4 hex), which
     # survives the contextvars unwind that would leave a before_send tagger empty here.
     assert re.fullmatch(r"[0-9a-f]{32}", event["tags"]["request_id"])
-    # max_request_body_size="never" keeps the request body out of the event.
+    # data_collection's http_bodies=[] (and max_request_body_size="never") keep the body out.
     assert "red-team payload" not in json.dumps(event, default=str)
 
 
 @pytest.mark.unit
 @pytest.mark.usefixtures("_reset_logging")
 def test_local_variables_are_not_captured(sentry_events: list[Event]) -> None:
-    """`include_local_variables=False` — neither the data-collection defaults nor
-    `max_request_body_size` (checked above) touches per-frame local variables, so a
-    secret merely sitting in scope on the exception's stack (e.g. a DB password held
-    locally by asyncpg's connect internals) must be kept out some other way.
+    """`stack_frame_variables=False` — a secret merely sitting in scope on the exception's
+    stack (e.g. a DB password held locally by asyncpg's connect internals) stays out.
     """
     configure_logging(make_settings(log_format="json"))
     init_sentry(make_settings(sentry_dsn=SecretStr("http://public@localhost/1")))
@@ -183,7 +192,7 @@ def test_local_variables_are_not_captured(sentry_events: list[Event]) -> None:
     @app.post("/boom")
     def _boom() -> None:
         # Computed, not spelled out here: Sentry quotes this frame's own source lines
-        # as context regardless of include_local_variables, so a literal value would
+        # as context regardless of stack_frame_variables, so a literal value would
         # leak via source text and the check below couldn't discriminate.
         db_password = 12345 * 67890  # noqa: F841
         raise RuntimeError("unhandled")
