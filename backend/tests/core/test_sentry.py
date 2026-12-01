@@ -1,6 +1,7 @@
 """Tests for app.core.sentry — opt-in Sentry init and end-to-end error reporting."""
 
 import json
+import logging
 import re
 from collections.abc import Iterator
 from typing import Any
@@ -10,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sentry_sdk.integrations.fastapi import FastApiIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
 from sentry_sdk.transport import Transport
 from sentry_sdk.types import Event
@@ -66,10 +68,26 @@ def test_init_sentry_initializes_with_dsn(monkeypatch: pytest.MonkeyPatch) -> No
     assert call["release"] == "deadbee"
     assert "send_default_pii" not in call
     assert call["max_request_body_size"] == "never"
-    assert call["include_local_variables"] is False
+    assert call["attach_stacktrace"] is False
+    assert call["data_collection"] == {
+        "user_info": False,
+        "cookies": {"mode": "off"},
+        "http_headers": {"request": {"mode": "denylist", "terms": ["forwarded", "real-ip"]}},
+        "http_bodies": [],
+        "gen_ai": {"inputs": False, "outputs": False},
+        "mcp": {"inputs": False, "outputs": False},
+        "database_query_data": False,
+        "queues": False,
+        "stack_frame_variables": False,
+    }
     assert call["traces_sample_rate"] == 0.0
     assert call["trace_propagation_targets"] == []
-    starlette, fastapi = call["integrations"]
+    logging_integration, starlette, fastapi = call["integrations"]
+    assert isinstance(logging_integration, LoggingIntegration)
+    # Private, but pinned by the lockfile: no Sentry Logs handler, events from ERROR up.
+    assert logging_integration._logs_handler is None
+    assert logging_integration._event_handler is not None
+    assert logging_integration._event_handler.level == logging.ERROR
     assert isinstance(starlette, StarletteIntegration)
     assert isinstance(fastapi, FastApiIntegration)
     assert starlette.failed_request_status_codes == {500}
@@ -130,8 +148,8 @@ def test_reports_unhandled_500_with_request_id_not_502(sentry_events: list[Event
     `LoggingMiddleware` puts `request_id` on the captured event.
     """
     # Configure logging so the catch-all's logger.exception emits a record the
-    # LoggingIntegration would turn into a second event — the duplicate `ignore_logger`
-    # suppresses. Without this the "== 1" assertion below would pass trivially.
+    # LoggingIntegration would turn into a second event — the duplicate
+    # `ignore_logger_for_events` suppresses. Without this the "== 1" assertion below would pass trivially.
     configure_logging(make_settings(log_format="json"))
     init_sentry(make_settings(sentry_dsn=SecretStr("http://public@localhost/1")))
 
@@ -161,17 +179,15 @@ def test_reports_unhandled_500_with_request_id_not_502(sentry_events: list[Event
     # request_id comes from LoggingMiddleware's set_tag (a 32-char uuid4 hex), which
     # survives the contextvars unwind that would leave a before_send tagger empty here.
     assert re.fullmatch(r"[0-9a-f]{32}", event["tags"]["request_id"])
-    # max_request_body_size="never" keeps the request body out of the event.
+    # data_collection's http_bodies=[] (and max_request_body_size="never") keep the body out.
     assert "red-team payload" not in json.dumps(event, default=str)
 
 
 @pytest.mark.unit
 @pytest.mark.usefixtures("_reset_logging")
 def test_local_variables_are_not_captured(sentry_events: list[Event]) -> None:
-    """`include_local_variables=False` — neither the data-collection defaults nor
-    `max_request_body_size` (checked above) touches per-frame local variables, so a
-    secret merely sitting in scope on the exception's stack (e.g. a DB password held
-    locally by asyncpg's connect internals) must be kept out some other way.
+    """`stack_frame_variables=False` — a secret merely sitting in scope on the exception's
+    stack (e.g. a DB password held locally by asyncpg's connect internals) stays out.
     """
     configure_logging(make_settings(log_format="json"))
     init_sentry(make_settings(sentry_dsn=SecretStr("http://public@localhost/1")))
@@ -183,7 +199,7 @@ def test_local_variables_are_not_captured(sentry_events: list[Event]) -> None:
     @app.post("/boom")
     def _boom() -> None:
         # Computed, not spelled out here: Sentry quotes this frame's own source lines
-        # as context regardless of include_local_variables, so a literal value would
+        # as context regardless of stack_frame_variables, so a literal value would
         # leak via source text and the check below couldn't discriminate.
         db_password = 12345 * 67890  # noqa: F841
         raise RuntimeError("unhandled")
@@ -194,3 +210,86 @@ def test_local_variables_are_not_captured(sentry_events: list[Event]) -> None:
     assert response.status_code == 500
     assert len(sentry_events) == 1
     assert "838102050" not in json.dumps(sentry_events[0], default=str)
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_reset_logging")
+def test_500_event_carries_no_cookies_or_client_ip(sentry_events: list[Event]) -> None:
+    """Pins the explicit `data_collection` where it differs from SDK 3's defaults.
+
+    The names are deliberately ones the SDK's built-in denylist doesn't match (a `prefs`
+    cookie, the proxy's client-IP headers), so the test fails if our settings go. Asserts
+    on the event's `request` rather than the whole event: Sentry quotes the frame's source
+    lines as context, so any literal in this test body would show up there regardless.
+    """
+    configure_logging(make_settings(log_format="json"))
+    init_sentry(make_settings(sentry_dsn=SecretStr("http://public@localhost/1")))
+
+    app = FastAPI()
+    app.add_middleware(LoggingMiddleware)
+    register_error_handlers(app)
+
+    @app.get("/boom")
+    def _boom() -> None:
+        raise RuntimeError("unhandled")
+
+    client = TestClient(app, raise_server_exceptions=False)
+    client.cookies.set("prefs", "cookie-secret")
+
+    response = client.get("/boom", headers={"X-Forwarded-For": "203.0.113.7", "X-Real-IP": "203.0.113.8"})
+    assert response.status_code == 500
+    assert len(sentry_events) == 1
+    request = sentry_events[0]["request"]
+    dumped = json.dumps(request, default=str)
+    for leaked in ("cookie-secret", "203.0.113.7", "203.0.113.8"):
+        assert leaked not in dumped
+    assert "cookies" not in request
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_reset_logging")
+def test_error_logs_still_create_events(sentry_events: list[Event]) -> None:
+    """SDK 3 dropped the logging integration from the defaults; a swallowed failure that
+    is only logged (e.g. `send_email_best_effort`) must still reach error reporting.
+    """
+    configure_logging(make_settings(log_format="json"))
+    init_sentry(make_settings(sentry_dsn=SecretStr("http://public@localhost/1")))
+
+    try:
+        raise RuntimeError("best-effort failure")
+    except RuntimeError:
+        logging.getLogger("app.core.email").exception("send_email_best_effort_failed")
+
+    assert len(sentry_events) == 1
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_reset_logging")
+def test_httpx_request_logs_stay_out_of_breadcrumbs(
+    sentry_events: list[Event], caplog: pytest.LogCaptureFixture
+) -> None:
+    """httpx logs every request's full URL — an API key in the query string included — at
+    INFO, the default breadcrumb level.
+
+    litellm, once imported, lowers that logger to WARNING and redacts query strings in
+    its records, which covers its own calls but no other httpx client (and only while
+    litellm keeps doing it). The level is pinned back to INFO, and the check is on the
+    breadcrumb category rather than the value, so the test exercises our filter alone.
+    """
+    configure_logging(make_settings(log_format="json"))
+    init_sentry(make_settings(sentry_dsn=SecretStr("http://public@localhost/1")))
+    caplog.set_level(logging.INFO, logger="httpx")
+
+    logging.getLogger("httpx").info("HTTP Request: POST https://provider.example/v1?key=%s", "provider-api-key")
+    logging.getLogger("app.core.ai_gateway").info("breadcrumb that should stay")
+    try:
+        raise RuntimeError("provider call failed")
+    except RuntimeError:
+        logging.getLogger("app.core.ai_gateway").exception("provider_call_failed")
+
+    assert len(sentry_events) == 1
+    breadcrumbs = sentry_events[0]["breadcrumbs"]
+    assert isinstance(breadcrumbs, dict)
+    categories = [crumb["category"] for crumb in breadcrumbs["values"]]
+    assert "app.core.ai_gateway" in categories
+    assert "httpx" not in categories
