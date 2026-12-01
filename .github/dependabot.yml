@@ -92,8 +92,9 @@ updates:
           - patch
           - minor
 
-  # Deploy-stack images (caddy/postgres/redis in deploy/docker-compose.dev.yml).
-  - package-ecosystem: docker
+  # Deploy-stack images (caddy/postgres/redis in deploy/docker-compose.dev.yml). `docker` only
+  # scans Dockerfiles, and /deploy has none; compose files need their own ecosystem.
+  - package-ecosystem: docker-compose
     directory: /deploy
     schedule:
       interval: monthly
