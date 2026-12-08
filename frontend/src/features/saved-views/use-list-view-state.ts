@@ -45,15 +45,26 @@ const NONE_HIDDEN: string[] = []
 const sameColumns = (a: string[], b: string[]) =>
   a.length === b.length && a.every((id) => b.includes(id))
 
-// Storage can be unavailable (private mode, quota) or hold a value from an older build — either
-// way the list just starts from its defaults.
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+
+const isOptionalString = (v: unknown) => v == null || typeof v === 'string'
+
+// Storage can be unavailable (private mode, quota) or hold a value of another shape (a later
+// change to SavedViewState) — either way the list just starts from its defaults.
 function readStored(key: string | null): SavedViewState | null {
   if (!key) return null
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as SavedViewState)
-      : null
+    if (!isPlainObject(parsed)) return null
+    const { search, order_by, filters, hidden_columns } = parsed
+    const valid =
+      isOptionalString(search) &&
+      isOptionalString(order_by) &&
+      (filters == null || isPlainObject(filters)) &&
+      (hidden_columns == null ||
+        (Array.isArray(hidden_columns) && hidden_columns.every((id) => typeof id === 'string')))
+    return valid ? (parsed as SavedViewState) : null
   } catch {
     return null
   }

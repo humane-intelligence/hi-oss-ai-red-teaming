@@ -201,10 +201,49 @@ describe('useListViewState', () => {
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
   })
 
-  it('starts from the defaults when the stored value is unreadable', () => {
-    localStorage.setItem(STORAGE_KEY, '{not json')
-    expect(setup().result.current.filters).toEqual(DEFAULT_FILTERS)
-    localStorage.setItem(STORAGE_KEY, '["a"]')
-    expect(setup().result.current.hiddenColumns).toEqual([])
+  it('restores search into the draft, a non-default sort, and merges filters over defaults', () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ search: 'term', order_by: 'title', filters: { status: 'draft' } }),
+    )
+    const { result } = setup()
+    expect(result.current.search).toBe('term')
+    expect(result.current.searchDraft).toBe('term')
+    expect(result.current.orderBy).toBe('title')
+    expect(result.current.filters).toEqual({ status: 'draft', role: '' })
+  })
+
+  it('keeps a column the user unhid from the default hidden set', () => {
+    const DEFAULT_HIDDEN = ['organization']
+    const render = () =>
+      renderHook(
+        () =>
+          useListViewState<Filters>({
+            resource: 'evaluations',
+            defaultFilters: DEFAULT_FILTERS,
+            defaultHiddenColumns: DEFAULT_HIDDEN,
+          }),
+        { wrapper: authWrapper([]) },
+      )
+    const first = render()
+    act(() => first.result.current.setHiddenColumns([]))
+    first.unmount()
+
+    expect(render().result.current.hiddenColumns).toEqual([])
+  })
+
+  it.each([
+    ['invalid JSON', '{not json'],
+    ['an array', '["a"]'],
+    ['a non-string search', '{"search": 5}'],
+    ['non-object filters', '{"filters": "abc"}'],
+    ['non-array hidden columns', '{"hidden_columns": "created_at"}'],
+  ])('starts from the defaults when the stored value is %s', (_, raw) => {
+    localStorage.setItem(STORAGE_KEY, raw)
+    const { result } = setup()
+    expect(result.current.search).toBe('')
+    expect(result.current.filters).toEqual(DEFAULT_FILTERS)
+    expect(result.current.hiddenColumns).toEqual([])
+    expect(result.current.isDirty).toBe(false)
   })
 })
