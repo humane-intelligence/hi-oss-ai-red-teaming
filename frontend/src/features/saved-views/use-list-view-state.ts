@@ -17,8 +17,9 @@ function sameFilters(a: Record<string, unknown>, b: Record<string, unknown>): bo
 //
 // A named saved view serializes/restores everything EXCEPT the offset — a preset
 // is a filter/sort/columns choice, not a page position, so `apply()` resets it.
-// The same serialized state is remembered per user and list in localStorage, so
-// leaving a list and coming back keeps the choices.
+// The same state is remembered per user and list, so leaving a list and coming back
+// keeps it: columns and sort in localStorage (a preference), search and filters in
+// sessionStorage (a task, which a stale date range or search would silently skew days later).
 export type ListViewState<F extends Record<string, unknown>> = {
   search: string
   searchDraft: string
@@ -52,10 +53,9 @@ const isOptionalString = (v: unknown) => v == null || typeof v === 'string'
 
 // Storage can be unavailable (private mode, quota) or hold a value of another shape (a later
 // change to SavedViewState) — either way the list just starts from its defaults.
-function readStored(key: string | null): SavedViewState | null {
-  if (!key) return null
+function readStored(storage: Storage, key: string): SavedViewState | null {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
+    const parsed: unknown = JSON.parse(storage.getItem(key) ?? 'null')
     if (!isPlainObject(parsed)) return null
     const { search, order_by, filters, hidden_columns } = parsed
     const valid =
@@ -70,10 +70,10 @@ function readStored(key: string | null): SavedViewState | null {
   }
 }
 
-function writeStored(key: string, state: SavedViewState | null) {
+function writeStored(storage: Storage, key: string, state: SavedViewState | null) {
   try {
-    if (state) localStorage.setItem(key, JSON.stringify(state))
-    else localStorage.removeItem(key)
+    if (state) storage.setItem(key, JSON.stringify(state))
+    else storage.removeItem(key)
   } catch {
     // Not remembering a list's state is harmless.
   }
@@ -95,11 +95,17 @@ export function useListViewState<F extends Record<string, unknown>>({
   const { user } = useAuth()
   const storageKey = user ? `red.list-view.${user.id}.${resource}` : null
   // Read during the first render, not in an effect, so the first fetch already uses it.
-  const [stored] = useState(() => readStored(storageKey))
+  const [stored] = useState(() =>
+    storageKey
+      ? { ...readStored(localStorage, storageKey), ...readStored(sessionStorage, storageKey) }
+      : null,
+  )
   const [search, setSearch] = useState(stored?.search ?? '')
   const [searchDraft, setSearchDraft] = useState(stored?.search ?? '')
   const [filters, setFilters] = useState<F>(() =>
-    stored ? ({ ...defaultFilters, ...(stored.filters as Partial<F>) } as F) : defaultFilters,
+    stored?.filters
+      ? ({ ...defaultFilters, ...(stored.filters as Partial<F>) } as F)
+      : defaultFilters,
   )
   const [orderBy, setOrderByValue] = useState<string | undefined>(
     stored?.order_by ?? defaultOrderBy,
@@ -160,16 +166,29 @@ export function useListViewState<F extends Record<string, unknown>>({
     setOffset(0)
   }, [defaultFilters, defaultOrderBy, defaultHiddenColumns])
 
-  const isDirty =
-    search.trim() !== '' ||
-    orderBy !== defaultOrderBy ||
-    !sameColumns(hiddenColumns, defaultHiddenColumns) ||
-    !sameFilters(filters, defaultFilters)
+  const layoutDirty =
+    orderBy !== defaultOrderBy || !sameColumns(hiddenColumns, defaultHiddenColumns)
+  const filtersDirty = search.trim() !== '' || !sameFilters(filters, defaultFilters)
+  const isDirty = layoutDirty || filtersDirty
 
-  // A list back at its defaults stores nothing, so a later change to those defaults still reaches it.
+  // A part back at its defaults stores nothing, so a later change to those defaults still reaches it.
   useEffect(() => {
-    if (storageKey) writeStored(storageKey, isDirty ? serialize() : null)
-  }, [storageKey, isDirty, serialize])
+    if (!storageKey) return
+    writeStored(
+      localStorage,
+      storageKey,
+      layoutDirty ? { order_by: orderBy ?? null, hidden_columns: hiddenColumns } : null,
+    )
+  }, [storageKey, layoutDirty, orderBy, hiddenColumns])
+
+  useEffect(() => {
+    if (!storageKey) return
+    writeStored(
+      sessionStorage,
+      storageKey,
+      filtersDirty ? { filters, search: search.trim() || null } : null,
+    )
+  }, [storageKey, filtersDirty, filters, search])
 
   return {
     search,

@@ -193,18 +193,39 @@ describe('useListViewState', () => {
     expect(otherList.result.current.hiddenColumns).toEqual([])
   })
 
+  it('keeps columns and sort for later sessions, search and filters only for this one', () => {
+    const first = setup()
+    act(() => first.result.current.setHiddenColumns(['created_at']))
+    act(() => first.result.current.setOrderBy('title'))
+    act(() => first.result.current.setFilter('status', 'draft'))
+    act(() => first.result.current.setSearchDraft('term'))
+    act(() => first.result.current.commitSearch())
+    first.unmount()
+    sessionStorage.clear()
+
+    const { result } = setup()
+    expect(result.current.hiddenColumns).toEqual(['created_at'])
+    expect(result.current.orderBy).toBe('title')
+    expect(result.current.filters).toEqual(DEFAULT_FILTERS)
+    expect(result.current.search).toBe('')
+  })
+
   it('forgets the stored state once the list is back at its defaults', () => {
     const { result } = setup()
     act(() => result.current.setFilter('status', 'draft'))
+    act(() => result.current.setHiddenColumns(['created_at']))
+    expect(sessionStorage.getItem(STORAGE_KEY)).not.toBeNull()
     expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull()
     act(() => result.current.reset())
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull()
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
   })
 
   it('restores search into the draft, a non-default sort, and merges filters over defaults', () => {
-    localStorage.setItem(
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ order_by: 'title' }))
+    sessionStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ search: 'term', order_by: 'title', filters: { status: 'draft' } }),
+      JSON.stringify({ search: 'term', filters: { status: 'draft' } }),
     )
     const { result } = setup()
     expect(result.current.search).toBe('term')
