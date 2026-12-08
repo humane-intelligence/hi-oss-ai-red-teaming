@@ -214,6 +214,7 @@ describe('useListViewState', () => {
     const first = setup()
     act(() => first.result.current.setFilter('status', 'deleted'))
     act(() => first.result.current.setOrderBy('-deleted_at'))
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
     first.unmount()
     sessionStorage.clear()
 

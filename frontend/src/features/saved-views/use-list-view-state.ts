@@ -98,7 +98,10 @@ export function useListViewState<F extends Record<string, unknown>>({
   // Read during the first render, not in an effect, so the first fetch already uses it.
   const [stored] = useState(() =>
     storageKey
-      ? { ...readStored(localStorage, storageKey), ...readStored(sessionStorage, storageKey) }
+      ? {
+          ...readStored(sessionStorage, storageKey),
+          hidden_columns: readStored(localStorage, storageKey)?.hidden_columns,
+        }
       : null,
   )
   const [search, setSearch] = useState(stored?.search ?? '')
