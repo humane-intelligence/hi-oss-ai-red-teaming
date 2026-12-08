@@ -193,7 +193,7 @@ describe('useListViewState', () => {
     expect(otherList.result.current.hiddenColumns).toEqual([])
   })
 
-  it('keeps columns and sort for later sessions, search and filters only for this one', () => {
+  it('keeps columns for later sessions, search, filters and sort only for this tab', () => {
     const first = setup()
     act(() => first.result.current.setHiddenColumns(['created_at']))
     act(() => first.result.current.setOrderBy('title'))
@@ -205,9 +205,22 @@ describe('useListViewState', () => {
 
     const { result } = setup()
     expect(result.current.hiddenColumns).toEqual(['created_at'])
-    expect(result.current.orderBy).toBe('title')
+    expect(result.current.orderBy).toBe('-created_at')
     expect(result.current.filters).toEqual(DEFAULT_FILTERS)
     expect(result.current.search).toBe('')
+  })
+
+  it('does not bring back a sort without the filter it was paired with', () => {
+    const first = setup()
+    act(() => first.result.current.setFilter('status', 'deleted'))
+    act(() => first.result.current.setOrderBy('-deleted_at'))
+    first.unmount()
+    sessionStorage.clear()
+
+    const { result } = setup()
+    expect(result.current.filters).toEqual(DEFAULT_FILTERS)
+    expect(result.current.orderBy).toBe('-created_at')
+    expect(result.current.isDirty).toBe(false)
   })
 
   it('forgets the stored state once the list is back at its defaults', () => {
@@ -222,10 +235,9 @@ describe('useListViewState', () => {
   })
 
   it('restores search into the draft, a non-default sort, and merges filters over defaults', () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ order_by: 'title' }))
     sessionStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ search: 'term', filters: { status: 'draft' } }),
+      JSON.stringify({ search: 'term', order_by: 'title', filters: { status: 'draft' } }),
     )
     const { result } = setup()
     expect(result.current.search).toBe('term')
@@ -253,14 +265,20 @@ describe('useListViewState', () => {
     expect(render().result.current.hiddenColumns).toEqual([])
   })
 
-  it.each([
-    ['invalid JSON', '{not json'],
-    ['an array', '["a"]'],
-    ['a non-string search', '{"search": 5}'],
-    ['non-object filters', '{"filters": "abc"}'],
-    ['non-array hidden columns', '{"hidden_columns": "created_at"}'],
-  ])('starts from the defaults when the stored value is %s', (_, raw) => {
-    localStorage.setItem(STORAGE_KEY, raw)
+  it.each(
+    [
+      ['invalid JSON', '{not json'],
+      ['an array', '["a"]'],
+      ['a non-string search', '{"search": 5}'],
+      ['a non-string sort', '{"order_by": 5}'],
+      ['non-object filters', '{"filters": "abc"}'],
+      ['non-array hidden columns', '{"hidden_columns": "created_at"}'],
+    ].flatMap(([what, raw]) => [
+      [what, 'localStorage', raw],
+      [what, 'sessionStorage', raw],
+    ]),
+  )('starts from the defaults when the stored value is %s (%s)', (_, storage, raw) => {
+    window[storage as 'localStorage' | 'sessionStorage'].setItem(STORAGE_KEY, raw!)
     const { result } = setup()
     expect(result.current.search).toBe('')
     expect(result.current.filters).toEqual(DEFAULT_FILTERS)

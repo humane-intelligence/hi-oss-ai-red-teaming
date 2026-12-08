@@ -18,8 +18,9 @@ function sameFilters(a: Record<string, unknown>, b: Record<string, unknown>): bo
 // A named saved view serializes/restores everything EXCEPT the offset — a preset
 // is a filter/sort/columns choice, not a page position, so `apply()` resets it.
 // The same state is remembered per user and list, so leaving a list and coming back
-// keeps it: columns and sort in localStorage (a preference), search and filters in
-// sessionStorage (a task, which a stale date range or search would silently skew days later).
+// keeps it: hidden columns in localStorage (a preference); search, filters and sort in
+// sessionStorage, i.e. this tab (the task at hand: a stale date range or search would silently
+// skew the list days later, and the Deleted toggles pair a filter with a sort).
 export type ListViewState<F extends Record<string, unknown>> = {
   search: string
   searchDraft: string
@@ -166,29 +167,25 @@ export function useListViewState<F extends Record<string, unknown>>({
     setOffset(0)
   }, [defaultFilters, defaultOrderBy, defaultHiddenColumns])
 
-  const layoutDirty =
-    orderBy !== defaultOrderBy || !sameColumns(hiddenColumns, defaultHiddenColumns)
-  const filtersDirty = search.trim() !== '' || !sameFilters(filters, defaultFilters)
-  const isDirty = layoutDirty || filtersDirty
+  const columnsDirty = !sameColumns(hiddenColumns, defaultHiddenColumns)
+  const queryDirty =
+    search.trim() !== '' || orderBy !== defaultOrderBy || !sameFilters(filters, defaultFilters)
+  const isDirty = columnsDirty || queryDirty
 
   // A part back at its defaults stores nothing, so a later change to those defaults still reaches it.
   useEffect(() => {
     if (!storageKey) return
-    writeStored(
-      localStorage,
-      storageKey,
-      layoutDirty ? { order_by: orderBy ?? null, hidden_columns: hiddenColumns } : null,
-    )
-  }, [storageKey, layoutDirty, orderBy, hiddenColumns])
+    writeStored(localStorage, storageKey, columnsDirty ? { hidden_columns: hiddenColumns } : null)
+  }, [storageKey, columnsDirty, hiddenColumns])
 
   useEffect(() => {
     if (!storageKey) return
     writeStored(
       sessionStorage,
       storageKey,
-      filtersDirty ? { filters, search: search.trim() || null } : null,
+      queryDirty ? { filters, order_by: orderBy ?? null, search: search.trim() || null } : null,
     )
-  }, [storageKey, filtersDirty, filters, search])
+  }, [storageKey, queryDirty, filters, orderBy, search])
 
   return {
     search,
