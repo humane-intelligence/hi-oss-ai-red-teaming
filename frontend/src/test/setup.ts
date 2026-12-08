@@ -56,6 +56,7 @@ afterEach(() => {
   cleanup()
   server.resetHandlers()
   localStorage.clear()
+  sessionStorage.clear()
   if (unhandledRequests.length > 0) {
     throw new Error(`Unhandled requests:\n${unhandledRequests.splice(0).join('\n')}`)
   }

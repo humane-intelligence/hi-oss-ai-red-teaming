@@ -83,6 +83,7 @@ export function MessageFlagsListPage() {
   const { has } = usePermissions()
   const restore = useRestoreFlag()
   const view = useListViewState<FlagFilters>({
+    resource: 'message-flags',
     defaultFilters: DEFAULT_FILTERS,
     defaultOrderBy: DEFAULT_ORDER_BY,
   })

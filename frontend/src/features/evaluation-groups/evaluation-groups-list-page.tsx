@@ -146,6 +146,7 @@ function GroupsContent() {
   const orgName = useOrganizationLookup()
   const columns = buildColumns(orgName)
   const view = useListViewState<GroupFilters>({
+    resource: 'evaluation-groups',
     defaultFilters: DEFAULT_FILTERS,
     defaultOrderBy: '-created_at',
     defaultHiddenColumns: DEFAULT_HIDDEN,

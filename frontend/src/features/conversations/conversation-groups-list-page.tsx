@@ -25,7 +25,10 @@ const DEFAULT_FILTERS: Record<string, never> = {}
 export function ConversationGroupsListPage() {
   const navigate = useNavigate()
   const evaluationName = useEvaluationLookup()
-  const view = useListViewState({ defaultFilters: DEFAULT_FILTERS })
+  const view = useListViewState({
+    resource: 'conversation-groups',
+    defaultFilters: DEFAULT_FILTERS,
+  })
   const query = useAllConversationGroups({ limit: PAGE_SIZE, offset: view.offset })
   const page = query.data
   const { user } = useAuth()

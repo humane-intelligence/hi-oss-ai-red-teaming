@@ -133,7 +133,10 @@ export function AiModelsListPage() {
   // Replace, so the `?new` entry this dialog pushed is consumed: browser Back from the
   // form lands on the list, not on the chooser the user just came through.
   const chooseKind = (kind: ModelKind) => navigate(`/ai-models/new?kind=${kind}`, { replace: true })
-  const view = useListViewState<ModelFilters>({ defaultFilters: DEFAULT_FILTERS })
+  const view = useListViewState<ModelFilters>({
+    resource: 'ai-models',
+    defaultFilters: DEFAULT_FILTERS,
+  })
   const restore = useRestoreModel()
   // Gate the whole mode, not just the toggle: a saved view keeps `deleted` in its filter
   // blob, so one saved while browsing tombstones would otherwise re-enter them for a

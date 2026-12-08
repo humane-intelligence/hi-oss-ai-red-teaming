@@ -160,6 +160,7 @@ export function UsersListPage() {
   const { user: me } = useAuth()
   const [inviteOpen, setInviteOpen] = useState(false)
   const view = useListViewState<UserFilters>({
+    resource: 'users',
     defaultFilters: DEFAULT_FILTERS,
     defaultOrderBy: DEFAULT_ORDER_BY,
   })
