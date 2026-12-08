@@ -19,13 +19,13 @@ const toneByStatus: Record<LifecycleStatus, NonNullable<BadgeProps['variant']>> 
   completed: 'muted',
 }
 
-export function LifecycleBadge({ status }: { status: LifecycleStatus }) {
+export function LifecycleBadge({ status, label }: { status: LifecycleStatus; label?: string }) {
   return (
-    <Badge variant={toneByStatus[status]} className="gap-1.5">
+    <Badge variant={toneByStatus[status]} className="gap-1.5 whitespace-nowrap">
       {status === 'published' && (
         <span aria-hidden data-testid="published-dot" className="bg-ok size-1.5 rounded-full" />
       )}
-      {sentenceCase(status)}
+      {label ?? sentenceCase(status)}
     </Badge>
   )
 }

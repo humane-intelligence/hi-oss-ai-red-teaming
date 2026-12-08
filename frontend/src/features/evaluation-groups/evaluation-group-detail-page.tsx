@@ -28,7 +28,8 @@ import { formatCalendarDate, formatDateTime } from '@/lib/format-date'
 import { Breadcrumbs } from '@/components/shared/breadcrumbs'
 import { GroupIdentityHeading } from './group-trail'
 import { PublicationStatusBadge } from './status-badge'
-import { EvaluationStatusBadge } from '@/features/evaluations/status-badge'
+import { EvaluationStatusBadge, NewTag } from '@/features/evaluations/status-badge'
+import { isRecentlyCreated } from '@/features/evaluations/recency'
 import { Field } from '@/components/shared/field'
 import { DataTable, type Column } from '@/components/shared/data-table'
 import { ConfirmDialog } from '@/components/shared/confirm-dialog'
@@ -54,7 +55,15 @@ import type { EvaluationResponse } from '@/lib/api/types'
 const TAB_VOCABULARY = ['overview', 'metrics', 'exports']
 
 const childColumns: Column<EvaluationResponse>[] = [
-  { header: 'Title', cell: (e) => <span className="font-medium">{e.title}</span> },
+  {
+    header: 'Title',
+    cell: (e) => (
+      <span className="inline-flex flex-wrap items-center gap-2">
+        <span className="font-medium">{e.title}</span>
+        {isRecentlyCreated(e.created_at) && <NewTag />}
+      </span>
+    ),
+  },
   { header: 'Status', cell: (e) => <EvaluationStatusBadge status={e.status} /> },
   { header: 'Models', cell: (e) => e.models?.length ?? 0 },
 ]

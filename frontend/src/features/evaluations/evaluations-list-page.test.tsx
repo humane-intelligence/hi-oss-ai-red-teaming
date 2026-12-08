@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { chooseOption } from '@/test/select'
+import { chooseOption, openSelect } from '@/test/select'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { server } from '@/test/msw/server'
@@ -63,6 +63,24 @@ describe('EvaluationsListPage — sort', () => {
 })
 
 describe('EvaluationsListPage — status filter', () => {
+  it('offers every stage an evaluation can reach, as its badge, and not the retired `new`', async () => {
+    server.use(evaluationsHandler())
+    renderPage()
+
+    await openSelect('Status')
+
+    const options = screen.getAllByRole('option').map((o) => o.textContent)
+    expect(options).toEqual([
+      'All statuses',
+      'Draft',
+      'Under review',
+      'Rejected',
+      'Approved',
+      'In progress',
+      'Completed',
+    ])
+  })
+
   it('initial load — no status param in request', async () => {
     const captured: URL[] = []
     server.use(evaluationsHandler((url) => captured.push(url)))
@@ -128,7 +146,11 @@ function groupsHandler(onRequest?: (url: URL) => void) {
   })
 }
 
-function oneEvaluationIn(groupId: string, coverImage: string | null = null) {
+function oneEvaluationIn(
+  groupId: string,
+  coverImage: string | null = null,
+  createdAt = '2026-08-11T00:00:00Z',
+) {
   return http.get('http://localhost/api/v1/evaluations', () =>
     HttpResponse.json({
       items: [
@@ -138,7 +160,7 @@ function oneEvaluationIn(groupId: string, coverImage: string | null = null) {
           description: null,
           evaluation_group_id: groupId,
           created_by_id: 'u1',
-          status: 'new',
+          status: 'published',
           cover_image: coverImage,
           mask_models_enabled: false,
           tags_enabled: false,
@@ -147,8 +169,8 @@ function oneEvaluationIn(groupId: string, coverImage: string | null = null) {
           effective_license: null,
           rejection_reason: null,
           models: [],
-          created_at: '2026-08-11T00:00:00Z',
-          updated_at: '2026-08-11T00:00:00Z',
+          created_at: createdAt,
+          updated_at: createdAt,
         },
       ],
       total: 1,
@@ -281,6 +303,23 @@ describe('EvaluationsListPage — the Group column', () => {
 })
 
 describe('EvaluationsListPage — row cells', () => {
+  it('tags an evaluation created in the last 7 days as new, and calls a running one in progress', async () => {
+    server.use(oneEvaluationIn(GROUP_ON_PAGE_TWO, null, new Date().toISOString()), groupsHandler())
+    renderPage(['evaluations:read', 'evaluation_groups:read'])
+
+    await screen.findByRole('link', { name: 'Prompt injection' })
+    expect(screen.getByText('New')).toBeInTheDocument()
+    expect(screen.getByText('In progress')).toBeInTheDocument()
+  })
+
+  it('does not tag an older evaluation as new', async () => {
+    server.use(oneEvaluationIn(GROUP_ON_PAGE_TWO), groupsHandler())
+    renderPage(['evaluations:read', 'evaluation_groups:read'])
+
+    await screen.findByRole('link', { name: 'Prompt injection' })
+    expect(screen.queryByText('New')).toBeNull()
+  })
+
   it('links the title, dates it "Mon D, YYYY" and centres the model count', async () => {
     server.use(oneEvaluationIn(GROUP_ON_PAGE_TWO), groupsHandler())
     renderPage(['evaluations:read', 'evaluation_groups:read'])

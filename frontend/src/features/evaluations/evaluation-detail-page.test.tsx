@@ -1039,3 +1039,80 @@ describe('EvaluationDetailPage — in-group authority', () => {
     expect(await screen.findByText('NEW CONVERSATION ?scenario=s1')).toBeInTheDocument()
   })
 })
+
+describe('EvaluationDetailPage — close and reopen', () => {
+  const EDITOR = ['evaluations:read', 'evaluations:update', 'evaluation_groups:manage']
+  const running: EvaluationResponse = { ...baseEvaluation, status: 'published' }
+
+  it('closes a running evaluation after confirming', async () => {
+    let posted = false
+    server.use(
+      ...baseHandlers(running),
+      http.post(`http://localhost/api/v1/evaluations/${EVAL_ID}/close`, () => {
+        posted = true
+        return HttpResponse.json({ ...running, status: 'completed' })
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage(EDITOR)
+
+    expect(await screen.findByText('In progress')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /^close$/i }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^close$/i }))
+
+    await waitFor(() => expect(posted).toBe(true))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('reopens a closed evaluation', async () => {
+    let posted = false
+    const closed: EvaluationResponse = { ...baseEvaluation, status: 'completed' }
+    server.use(
+      ...baseHandlers(closed),
+      http.post(`http://localhost/api/v1/evaluations/${EVAL_ID}/reopen`, () => {
+        posted = true
+        return HttpResponse.json(running)
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage(EDITOR)
+
+    await user.click(await screen.findByRole('button', { name: /reopen/i }))
+
+    await waitFor(() => expect(posted).toBe(true))
+  })
+
+  it('does not offer Close once the group is no longer published', async () => {
+    server.use(...baseHandlers(running, 'Spring jailbreak', { status: 'approved' }))
+    renderPage(EDITOR)
+
+    await screen.findByRole('heading', { name: 'Test evaluation' })
+    expect(screen.queryByRole('button', { name: /^close$/i })).toBeNull()
+  })
+
+  it('does not offer Reopen once the group has finished', async () => {
+    server.use(
+      ...baseHandlers({ ...baseEvaluation, status: 'completed' }, 'Spring jailbreak', {
+        status: 'inactive',
+      }),
+    )
+    renderPage(EDITOR)
+
+    await screen.findByRole('heading', { name: 'Test evaluation' })
+    expect(screen.queryByRole('button', { name: /reopen/i })).toBeNull()
+  })
+
+  it.each([
+    ['published', /^close$/i],
+    ['completed', /reopen/i],
+  ] as const)(
+    'offers no %s-stage action to a caller who cannot edit the evaluation',
+    async (status, name) => {
+      server.use(...baseHandlers({ ...baseEvaluation, status }))
+      renderPage(['evaluations:read'])
+
+      await screen.findByRole('heading', { name: 'Test evaluation' })
+      expect(screen.queryByRole('button', { name })).toBeNull()
+    },
+  )
+})

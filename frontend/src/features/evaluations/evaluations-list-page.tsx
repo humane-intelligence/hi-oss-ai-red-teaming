@@ -1,9 +1,9 @@
-import { sentenceCase } from '@/lib/sentence-case'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { useEvaluations, type EvaluationOrderBy } from './queries'
 import { formatTimestamp } from '@/lib/format-date'
-import { EvaluationStatusBadge } from './status-badge'
+import { EvaluationStatusBadge, NewTag } from './status-badge'
+import { isRecentlyCreated } from './recency'
 import { EvaluationCover } from './evaluation-cover'
 import { useGroupLookup } from '@/features/evaluation-groups/queries'
 import { ListViewControls, ResetViewButton } from '@/features/saved-views/list-view-controls'
@@ -17,8 +17,8 @@ import { FilterSelect } from '@/components/shared/filter-select'
 import { usePermissions } from '@/lib/auth/use-permissions'
 import type { EvaluationResponse, EvaluationStatus } from '@/lib/api/types'
 
+// No `new`: nothing is created in it any more, so the option would always come back empty.
 const EVALUATION_STATUSES: EvaluationStatus[] = [
-  'new',
   'draft',
   'under_review',
   'rejected',
@@ -79,13 +79,16 @@ export function EvaluationsContent() {
       header: 'Title',
       // A real link, not just its look: keyboard reach and "open in a new tab"; the row keeps its own click.
       cell: (e) => (
-        <Link
-          to={`/evaluations/${e.id}`}
-          onClick={(ev) => ev.stopPropagation()}
-          className="text-primary font-medium underline-offset-2 hover:underline"
-        >
-          {e.title}
-        </Link>
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <Link
+            to={`/evaluations/${e.id}`}
+            onClick={(ev) => ev.stopPropagation()}
+            className="text-primary font-medium underline-offset-2 hover:underline"
+          >
+            {e.title}
+          </Link>
+          {isRecentlyCreated(e.created_at) && <NewTag />}
+        </span>
       ),
       sortKey: 'title',
     },
@@ -157,7 +160,10 @@ export function EvaluationsContent() {
           value={view.filters.status}
           onChange={(v) => view.setFilter('status', v as EvaluationStatus | '')}
           allLabel="All statuses"
-          options={EVALUATION_STATUSES.map((s) => ({ value: s, label: sentenceCase(s) }))}
+          options={EVALUATION_STATUSES.map((s) => ({
+            value: s,
+            label: <EvaluationStatusBadge status={s} />,
+          }))}
         />
         <ResetViewButton view={view} />
 

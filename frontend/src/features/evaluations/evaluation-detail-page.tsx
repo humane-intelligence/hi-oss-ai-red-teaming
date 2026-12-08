@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   Copy,
   Download,
+  Lock,
+  LockOpen,
   MessageSquarePlus,
   Pencil,
   Plus,
@@ -11,9 +13,15 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useEvaluation, useEvaluationMetrics } from './queries'
-import { useDuplicateEvaluation, useUnassignModel } from './mutations'
+import {
+  useCloseEvaluation,
+  useDuplicateEvaluation,
+  useReopenEvaluation,
+  useUnassignModel,
+} from './mutations'
 import { EvaluationCover } from './evaluation-cover'
-import { EvaluationStatusBadge } from './status-badge'
+import { EvaluationStatusBadge, NewTag } from './status-badge'
+import { isRecentlyCreated } from './recency'
 import { EvaluationMetricsPanel } from './metrics-section'
 import { AssignModelDialog } from './assign-model-dialog'
 import { AllowedTagsCard } from './allowed-tags-card'
@@ -106,6 +114,12 @@ export function EvaluationDetailPage() {
   const startReason =
     lifecycleBlocked ?? (startBlocked ? `${startBlocked} to start a conversation.` : undefined)
   const unassign = useUnassignModel(id ?? '')
+  const close = useCloseEvaluation(id ?? '')
+  const reopen = useReopenEvaluation(id ?? '')
+  const [closeOpen, setCloseOpen] = useState(false)
+  // Close/reopen exist only while the group runs; finishing the group completes every evaluation.
+  const mayCloseOrReopen =
+    group?.status === 'published' && mayEditEvaluation(has, group.user_permissions)
   const duplicate = useDuplicateEvaluation()
   const [duplicateOpen, setDuplicateOpen] = useState(false)
   const [includeChildren, setIncludeChildren] = useState(false)
@@ -173,6 +187,7 @@ export function EvaluationDetailPage() {
                   {evaluation.title}
                 </h1>
                 <EvaluationStatusBadge status={evaluation.status} />
+                {isRecentlyCreated(evaluation.created_at) && <NewTag />}
               </div>
               <EvaluationCover
                 imageKey={evaluation.cover_image}
@@ -247,6 +262,21 @@ export function EvaluationDetailPage() {
                       }}
                     >
                       <MessageSquarePlus /> Start a conversation
+                    </Button>
+                  )}
+                  {mayCloseOrReopen && evaluation.status === 'published' && (
+                    <Button variant="outline" size="sm" onClick={() => setCloseOpen(true)}>
+                      <Lock /> Close
+                    </Button>
+                  )}
+                  {mayCloseOrReopen && evaluation.status === 'completed' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={reopen.isPending}
+                      onClick={() => reopen.mutate()}
+                    >
+                      <LockOpen /> Reopen
                     </Button>
                   )}
                 </>
@@ -498,6 +528,16 @@ export function EvaluationDetailPage() {
                 },
               )
             }
+          />
+
+          <ConfirmDialog
+            open={closeOpen}
+            onOpenChange={setCloseOpen}
+            title="Close evaluation"
+            description="Its conversations stop taking prompts while the rest of the group runs on. You can reopen it as long as the group is published."
+            confirmLabel="Close"
+            pending={close.isPending}
+            onConfirm={() => close.mutate(undefined, { onSuccess: () => setCloseOpen(false) })}
           />
 
           {canAssignModel && (

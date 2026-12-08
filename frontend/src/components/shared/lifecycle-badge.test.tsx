@@ -28,3 +28,10 @@ describe('LifecycleBadge', () => {
     expect(screen.queryByTestId('published-dot')).toBeNull()
   })
 })
+
+describe('LifecycleBadge label', () => {
+  it('shows a given label in place of the stage name, keeping its tone', () => {
+    render(<LifecycleBadge status="published" label="In progress" />)
+    expect(screen.getByText('In progress')).toHaveClass('bg-ok-surface')
+  })
+})

@@ -76,6 +76,38 @@ export function useUpdateEvaluation(id: string) {
   })
 }
 
+export function useCloseEvaluation(id: string) {
+  const invalidate = useInvalidateEvaluation(id)
+  return useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await apiClient.POST('/api/v1/evaluations/{evaluation_id}/close', {
+          params: { path: { evaluation_id: id } },
+        }),
+      ),
+    onSuccess: () => {
+      invalidate()
+      toast.success('Evaluation closed')
+    },
+  })
+}
+
+export function useReopenEvaluation(id: string) {
+  const invalidate = useInvalidateEvaluation(id)
+  return useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await apiClient.POST('/api/v1/evaluations/{evaluation_id}/reopen', {
+          params: { path: { evaluation_id: id } },
+        }),
+      ),
+    onSuccess: () => {
+      invalidate()
+      toast.success('Evaluation reopened')
+    },
+  })
+}
+
 export function useAssignModel(evaluationId: string) {
   const qc = useQueryClient()
   const invalidate = useInvalidateEvaluation(evaluationId)
