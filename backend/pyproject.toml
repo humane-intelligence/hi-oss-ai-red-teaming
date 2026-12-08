@@ -45,7 +45,7 @@ dev = [
     "prek~=0.4",
     "pyyaml~=6.0",
     "ruff~=0.16",
-    "ty~=0.0",
+    "ty>=0,<2",
 ]
 test = [
     "polyfactory~=3.3",
