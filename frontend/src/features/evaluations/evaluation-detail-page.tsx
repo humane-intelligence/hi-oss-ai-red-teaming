@@ -11,12 +11,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useEvaluation, useEvaluationMetrics } from './queries'
-import {
-  useApproveEvaluation,
-  useDuplicateEvaluation,
-  useRejectEvaluation,
-  useUnassignModel,
-} from './mutations'
+import { useDuplicateEvaluation, useUnassignModel } from './mutations'
 import { EvaluationCover } from './evaluation-cover'
 import { EvaluationStatusBadge } from './status-badge'
 import { EvaluationMetricsPanel } from './metrics-section'
@@ -110,11 +105,8 @@ export function EvaluationDetailPage() {
   )
   const startReason =
     lifecycleBlocked ?? (startBlocked ? `${startBlocked} to start a conversation.` : undefined)
-  const approve = useApproveEvaluation(id ?? '')
-  const reject = useRejectEvaluation(id ?? '')
   const unassign = useUnassignModel(id ?? '')
   const duplicate = useDuplicateEvaluation()
-  const [rejectOpen, setRejectOpen] = useState(false)
   const [duplicateOpen, setDuplicateOpen] = useState(false)
   const [includeChildren, setIncludeChildren] = useState(false)
   const [assignOpen, setAssignOpen] = useState(false)
@@ -218,13 +210,6 @@ export function EvaluationDetailPage() {
               </CardContent>
             </Card>
 
-            {evaluation.rejection_reason && (
-              <div className="border-destructive/40 bg-destructive/10 rounded-md border px-4 py-3 text-sm">
-                <span className="text-destructive font-medium">Rejected</span> —{' '}
-                {evaluation.rejection_reason}
-              </div>
-            )}
-
             {/* What the evaluation asks for, for whoever runs it; a red teamer sees their own
                 conversations below instead. Same authority as Exports. */}
             {canExport && (
@@ -263,20 +248,6 @@ export function EvaluationDetailPage() {
                     >
                       <MessageSquarePlus /> Start a conversation
                     </Button>
-                  )}
-                  {has('evaluations:approve') && evaluation.status === 'under_review' && (
-                    <>
-                      <Button
-                        size="sm"
-                        disabled={approve.isPending}
-                        onClick={() => approve.mutate()}
-                      >
-                        Approve
-                      </Button>
-                      <Button variant="outline" size="sm" onClick={() => setRejectOpen(true)}>
-                        Reject
-                      </Button>
-                    </>
                   )}
                 </>
               }
@@ -527,22 +498,6 @@ export function EvaluationDetailPage() {
                 },
               )
             }
-          />
-
-          <ConfirmDialog
-            open={rejectOpen}
-            onOpenChange={setRejectOpen}
-            title="Reject evaluation"
-            description="Record why this evaluation is being rejected."
-            confirmLabel="Reject"
-            destructive
-            pending={reject.isPending}
-            reason={{
-              label: 'Rejection reason',
-              required: true,
-              placeholder: 'Why is this being rejected?',
-            }}
-            onConfirm={(reason) => reject.mutate(reason, { onSuccess: () => setRejectOpen(false) })}
           />
 
           {canAssignModel && (

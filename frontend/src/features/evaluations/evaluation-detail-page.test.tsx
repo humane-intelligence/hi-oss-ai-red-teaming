@@ -28,11 +28,6 @@ const baseEvaluation: EvaluationResponse = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
-const underReviewEvaluation: EvaluationResponse = {
-  ...baseEvaluation,
-  status: 'under_review',
-}
-
 const GROUP_ID = baseEvaluation.evaluation_group_id
 
 // MSW handlers for all sub-queries the page fires
@@ -223,7 +218,7 @@ describe('EvaluationDetailPage — the trail', () => {
 })
 
 describe('EvaluationDetailPage — RBAC gates', () => {
-  it('with evaluations:read only — no Edit, Approve, or Reject buttons', async () => {
+  it('with evaluations:read only — no Edit or Assign model buttons', async () => {
     server.use(...baseHandlers())
     renderPage(['evaluations:read'])
 
@@ -231,8 +226,6 @@ describe('EvaluationDetailPage — RBAC gates', () => {
       expect(screen.getByRole('heading', { name: 'Test evaluation' })).toBeInTheDocument(),
     )
     expect(screen.queryByRole('button', { name: /edit/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: /approve/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: /reject/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /assign model/i })).toBeNull()
   })
 
@@ -256,29 +249,6 @@ describe('EvaluationDetailPage — RBAC gates', () => {
     )
     expect(screen.getByRole('button', { name: /edit/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /assign model/i })).toBeNull()
-  })
-
-  it('with evaluations:approve + under_review — Approve and Reject visible', async () => {
-    server.use(...baseHandlers(underReviewEvaluation))
-    renderPage(['evaluations:read', 'evaluations:approve', 'evaluations:update'])
-
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { name: 'Test evaluation' })).toBeInTheDocument(),
-    )
-    expect(screen.getByRole('button', { name: /^approve$/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^reject$/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /edit/i })).toBeInTheDocument()
-  })
-
-  it('with evaluations:approve but status=draft — no Approve or Reject', async () => {
-    server.use(...baseHandlers(baseEvaluation))
-    renderPage(['evaluations:read', 'evaluations:approve'])
-
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { name: 'Test evaluation' })).toBeInTheDocument(),
-    )
-    expect(screen.queryByRole('button', { name: /^approve$/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: /^reject$/i })).toBeNull()
   })
 })
 

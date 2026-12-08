@@ -37,11 +37,12 @@ class EvaluationStatus(StrEnum):
     the two objects have different lifecycles and naming. The set is closed —
     adding a state requires a migration (`ALTER TYPE ... ADD VALUE`).
 
-    An evaluation has no workflow of its own: it takes its group's stage
-    (`EVALUATION_STATUS_BY_GROUP_STATUS`) on every group transition and at
-    creation. The one per-evaluation move is close/reopen (`published` ⇄
-    `completed`) while the group is published. `new` is no longer assigned; the
-    value stays because dropping it from a Postgres enum is a type rewrite.
+    An evaluation has no workflow of its own: it takes its group's stage on every
+    group transition and at creation (a draft or changes-requested group →
+    `draft`, pending approval → `under_review`, approved → `approved`, not
+    approved → `rejected`, published → `published`, inactive → `completed`). The
+    one per-evaluation move is close/reopen (`published` ⇄ `completed`) while the
+    group is published. `new` is no longer assigned.
     """
 
     NEW = "new"

@@ -1,7 +1,6 @@
 """Evaluation-group publication transitions — submit / publish / finish / approve / request-changes / reject.
 
-Same shape as the evaluation approval service (`services/approval.py`): an
-allowed-transition table is the guard, so a wrong source state is a 409, not a
+An allowed-transition table is the guard, so a wrong source state is a 409, not a
 silent no-op. `submit` moves `draft`/`changes_requested → pending_approval`;
 `approve`/`request-changes`/`reject` are the moderation verdicts on a
 `pending_approval` group (`→ approved` / `→ changes_requested` / `→ not_approved`).
@@ -208,8 +207,7 @@ async def approve_evaluation_group(
     Object-role gated like the group PATCH (same 404/403 split): the owner may
     approve their own group, and a manager (break-glass) may approve any — owner OR
     manage, not manage-only. Clears any stale `rejection_reason` so an approved
-    group never carries it on the wire (mirrors `approve_evaluation` in
-    `services/approval.py`).
+    group never carries it on the wire.
 
     Raises:
         NotFoundError: If no live group matches ``group_id`` visible to the caller.

@@ -2286,7 +2286,7 @@
                 "evaluations"
               ]
             },
-            "description": "Create a new evaluation under a group the caller may write — an in-group role granting `evaluations:create` (the creator holds `owner` by default), or any group with `evaluation_groups:manage`. The group must be `approved` or `published`; any other lifecycle state rejects the create with a 409. The evaluation always starts in `new` — lifecycle transitions are made through dedicated endpoints, so `status` is not part of this payload.\n\n**Requires permission:** `evaluations:create`\n\n**Auth** · 🔒 Bearer token required.\n\n**Request body** — `EvaluationCreate`\n- `title` (string, required) _[maxLen 255, minLen 1]_ — Human-facing display name.\n- `description` (string | null, optional) — Free-text summary; omit to save title-only and fill in later.\n- `evaluation_group_id` (string<uuid>, required) — Parent engagement group the evaluation belongs to.\n- `cover_image` (string | null, optional) — Cover image reference.\n- `mask_models_enabled` (boolean, optional) _[default True]_ — Mask assigned model identities on reads.\n- `tags_enabled` (boolean, optional) _[default True]_ — Allow conversations in this evaluation to carry tags at all.\n- `tags_restricted` (boolean, optional) _[default False]_ — Restrict conversation tag keys to the evaluation's allowed-key set.\n- `data_license_id` (string<uuid> | null, optional) — Licence override (id); omit to inherit the group's licence, else the platform default.\n\n**Responses**\n\n| Status | Meaning |\n|---|---|\n| 201 | Successful Response |\n| 400 | The data_license_id does not reference a live licence. |\n| 401 | Missing or invalid bearer token. |\n| 403 | Caller lacks the required permission. |\n| 404 | Evaluation group does not exist. |\n| 409 | Evaluation group is not approved or published. |\n| 422 | Request failed validation. |\n| 500 | Unexpected server error. |\n\n_Generated from `docs/openapi.yaml` by `make postmandump` — do not hand-edit._",
+            "description": "Create a new evaluation under a group the caller may write — an in-group role granting `evaluations:create` (the creator holds `owner` by default), or any group with `evaluation_groups:manage`. The group must be `approved` or `published`; any other lifecycle state rejects the create with a 409. The evaluation takes its group's stage (`approved` or `published`) and follows the group from then on, so `status` is not part of this payload.\n\n**Requires permission:** `evaluations:create`\n\n**Auth** · 🔒 Bearer token required.\n\n**Request body** — `EvaluationCreate`\n- `title` (string, required) _[maxLen 255, minLen 1]_ — Human-facing display name.\n- `description` (string | null, optional) — Free-text summary; omit to save title-only and fill in later.\n- `evaluation_group_id` (string<uuid>, required) — Parent engagement group the evaluation belongs to.\n- `cover_image` (string | null, optional) — Cover image reference.\n- `mask_models_enabled` (boolean, optional) _[default True]_ — Mask assigned model identities on reads.\n- `tags_enabled` (boolean, optional) _[default True]_ — Allow conversations in this evaluation to carry tags at all.\n- `tags_restricted` (boolean, optional) _[default False]_ — Restrict conversation tag keys to the evaluation's allowed-key set.\n- `data_license_id` (string<uuid> | null, optional) — Licence override (id); omit to inherit the group's licence, else the platform default.\n\n**Responses**\n\n| Status | Meaning |\n|---|---|\n| 201 | Successful Response |\n| 400 | The data_license_id does not reference a live licence. |\n| 401 | Missing or invalid bearer token. |\n| 403 | Caller lacks the required permission. |\n| 404 | Evaluation group does not exist. |\n| 409 | Evaluation group is not approved or published. |\n| 422 | Request failed validation. |\n| 500 | Unexpected server error. |\n\n_Generated from `docs/openapi.yaml` by `make postmandump` — do not hand-edit._",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"description\": \"Coordinate jailbreak attempts against the masked fleet.\",\n  \"evaluation_group_id\": \"1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed\",\n  \"mask_models_enabled\": true,\n  \"title\": \"Prompt-injection gauntlet\"\n}",
@@ -2398,12 +2398,12 @@
           "response": []
         },
         {
-          "name": "Approve evaluation",
+          "name": "Close evaluation",
           "request": {
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/api/v1/evaluations/:evaluation_id/approve",
+              "raw": "{{base_url}}/api/v1/evaluations/:evaluation_id/close",
               "host": [
                 "{{base_url}}"
               ],
@@ -2412,7 +2412,7 @@
                 "v1",
                 "evaluations",
                 ":evaluation_id",
-                "approve"
+                "close"
               ],
               "variable": [
                 {
@@ -2422,7 +2422,7 @@
                 }
               ]
             },
-            "description": "Approve an evaluation awaiting review. Admin-only.\n\n**Requires permission:** `evaluations:approve`\n\n**Auth** · 🔒 Bearer token required.\n\n**Path parameters**\n- `evaluation_id` (string<uuid>, required)\n\n**Responses**\n\n| Status | Meaning |\n|---|---|\n| 200 | Successful Response |\n| 401 | Missing or invalid bearer token. |\n| 403 | Caller lacks the required permission. |\n| 404 | Evaluation does not exist. |\n| 409 | Evaluation is not awaiting review. |\n| 422 | Request failed validation. |\n| 500 | Unexpected server error. |\n\n_Generated from `docs/openapi.yaml` by `make postmandump` — do not hand-edit._"
+            "description": "End one evaluation of a published group early (`published` → `completed`). Requires write access to the group (its owner, or `evaluation_groups:manage`).\n\n**Requires permission:** `evaluations:update`\n\n**Auth** · 🔒 Bearer token required.\n\n**Path parameters**\n- `evaluation_id` (string<uuid>, required)\n\n**Responses**\n\n| Status | Meaning |\n|---|---|\n| 200 | Successful Response |\n| 401 | Missing or invalid bearer token. |\n| 403 | Caller lacks the required permission. |\n| 404 | Evaluation does not exist. |\n| 409 | Evaluation or its group is not in a state that allows this move. |\n| 422 | Request failed validation. |\n| 500 | Unexpected server error. |\n\n_Generated from `docs/openapi.yaml` by `make postmandump` — do not hand-edit._"
           },
           "response": []
         },
@@ -2459,7 +2459,7 @@
                 }
               ]
             },
-            "description": "Copy an evaluation into a new one in the same group, owned by the caller, starting in `new`. With `include_children=true` its model assignments, scenarios, and tasks are cloned too (runtime data — conversations, flags, reviews — and API keys are never copied); the default clones the evaluation only. The admin tag schema (both tag flags and the allowed keys) always travels with the copy, children or not, so a duplicate can't silently drop the restriction. The group must be `approved` or `published` — duplicating follows the same lifecycle gate as a create. Requires `evaluations:create`, and the caller must hold write access on the source — an in-group role granting `evaluations:create` (the creator holds `owner`), or the `evaluation_groups:manage` break-glass. Merely being able to see the source is not enough.\n\n**Requires permission:** `evaluations:create`\n\n**Auth** · 🔒 Bearer token required.\n\n**Path parameters**\n- `evaluation_id` (string<uuid>, required)\n\n**Query parameters**\n- `include_children` (boolean, optional) _[default False]_ — Also deep-copy model assignments, scenarios and tasks (the tag schema copies either way).\n\n**Responses**\n\n| Status | Meaning |\n|---|---|\n| 201 | Successful Response |\n| 401 | Missing or invalid bearer token. |\n| 403 | Caller lacks the required permission. |\n| 404 | Evaluation does not exist. |\n| 409 | Evaluation group is not approved or published. |\n| 422 | Request failed validation. |\n| 500 | Unexpected server error. |\n\n_Generated from `docs/openapi.yaml` by `make postmandump` — do not hand-edit._"
+            "description": "Copy an evaluation into a new one in the same group, owned by the caller, at the group's stage. With `include_children=true` its model assignments, scenarios, and tasks are cloned too (runtime data — conversations, flags, reviews — and API keys are never copied); the default clones the evaluation only. The admin tag schema (both tag flags and the allowed keys) always travels with the copy, children or not, so a duplicate can't silently drop the restriction. The group must be `approved` or `published` — duplicating follows the same lifecycle gate as a create. Requires `evaluations:create`, and the caller must hold write access on the source — an in-group role granting `evaluations:create` (the creator holds `owner`), or the `evaluation_groups:manage` break-glass. Merely being able to see the source is not enough.\n\n**Requires permission:** `evaluations:create`\n\n**Auth** · 🔒 Bearer token required.\n\n**Path parameters**\n- `evaluation_id` (string<uuid>, required)\n\n**Query parameters**\n- `include_children` (boolean, optional) _[default False]_ — Also deep-copy model assignments, scenarios and tasks (the tag schema copies either way).\n\n**Responses**\n\n| Status | Meaning |\n|---|---|\n| 201 | Successful Response |\n| 401 | Missing or invalid bearer token. |\n| 403 | Caller lacks the required permission. |\n| 404 | Evaluation does not exist. |\n| 409 | Evaluation group is not approved or published. |\n| 422 | Request failed validation. |\n| 500 | Unexpected server error. |\n\n_Generated from `docs/openapi.yaml` by `make postmandump` — do not hand-edit._"
           },
           "response": []
         },
@@ -2879,17 +2879,12 @@
           "response": []
         },
         {
-          "name": "Reject evaluation",
+          "name": "Reopen evaluation",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
-              "raw": "{{base_url}}/api/v1/evaluations/:evaluation_id/reject",
+              "raw": "{{base_url}}/api/v1/evaluations/:evaluation_id/reopen",
               "host": [
                 "{{base_url}}"
               ],
@@ -2898,7 +2893,7 @@
                 "v1",
                 "evaluations",
                 ":evaluation_id",
-                "reject"
+                "reopen"
               ],
               "variable": [
                 {
@@ -2908,16 +2903,7 @@
                 }
               ]
             },
-            "description": "Reject an evaluation awaiting review, recording the reason. Admin-only.\n\n**Requires permission:** `evaluations:approve`\n\n**Auth** · 🔒 Bearer token required.\n\n**Path parameters**\n- `evaluation_id` (string<uuid>, required)\n\n**Request body** — `EvaluationRejectRequest`\n- `rejection_reason` (string, required) _[maxLen 2000, minLen 1]_ — Why the evaluation is being rejected.\n\n**Responses**\n\n| Status | Meaning |\n|---|---|\n| 200 | Successful Response |\n| 401 | Missing or invalid bearer token. |\n| 403 | Caller lacks the required permission. |\n| 404 | Evaluation does not exist. |\n| 409 | Evaluation is not awaiting review. |\n| 422 | Request failed validation. |\n| 500 | Unexpected server error. |\n\n_Generated from `docs/openapi.yaml` by `make postmandump` — do not hand-edit._",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"rejection_reason\": \"Out of scope for this engagement.\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
+            "description": "Undo a close (`completed` → `published`) while the group is still published. Requires write access to the group (its owner, or `evaluation_groups:manage`).\n\n**Requires permission:** `evaluations:update`\n\n**Auth** · 🔒 Bearer token required.\n\n**Path parameters**\n- `evaluation_id` (string<uuid>, required)\n\n**Responses**\n\n| Status | Meaning |\n|---|---|\n| 200 | Successful Response |\n| 401 | Missing or invalid bearer token. |\n| 403 | Caller lacks the required permission. |\n| 404 | Evaluation does not exist. |\n| 409 | Evaluation or its group is not in a state that allows this move. |\n| 422 | Request failed validation. |\n| 500 | Unexpected server error. |\n\n_Generated from `docs/openapi.yaml` by `make postmandump` — do not hand-edit._"
           },
           "response": []
         },

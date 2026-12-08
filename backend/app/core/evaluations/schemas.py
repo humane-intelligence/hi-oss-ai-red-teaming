@@ -361,28 +361,8 @@ class EvaluationGroupAiModelResponse(BaseModel):
         )
 
 
-class EvaluationRejectRequest(BaseModel):
-    """Payload for `POST /v1/evaluations/{evaluation_id}/reject`."""
-
-    model_config = ConfigDict(json_schema_extra={"example": {"rejection_reason": "Out of scope for this engagement."}})
-
-    rejection_reason: str = Field(min_length=1, max_length=2000, description="Why the evaluation is being rejected.")
-
-    @field_validator("rejection_reason")
-    @classmethod
-    def _non_blank(cls, value: str) -> str:
-        stripped = value.strip()
-        if not stripped:
-            raise ValueError("must not be blank")
-        return stripped
-
-
 class EvaluationGroupRejectRequest(BaseModel):
-    """Payload for `POST /v1/evaluation-groups/{group_id}/reject`.
-
-    Same contract as `EvaluationRejectRequest`, kept separate so each resource
-    owns its OpenAPI schema and the two can diverge without a shared-model dance.
-    """
+    """Payload for `POST /v1/evaluation-groups/{group_id}/reject`."""
 
     model_config = ConfigDict(json_schema_extra={"example": {"rejection_reason": "Engagement scope too broad."}})
 
@@ -663,7 +643,13 @@ class EvaluationResponse(BaseModel):
     effective_license: DataLicenseSummary = Field(
         description="Resolved licence — evaluation override, else the group's, else the platform default.",
     )
-    rejection_reason: str | None = Field(default=None, description="Reason recorded when the evaluation was rejected.")
+    rejection_reason: str | None = Field(
+        default=None,
+        description=(
+            "Legacy: set only by the retired per-evaluation reject. A `rejected` evaluation is one whose group was "
+            "rejected; the reason is the group's `rejection_reason`."
+        ),
+    )
     models: list[EvaluationAiModelView] = Field(default_factory=list, description="Models assigned to the evaluation.")
     created_at: datetime = Field(description="UTC timestamp of creation.")
     updated_at: datetime = Field(description="UTC timestamp of the last update.")
@@ -804,9 +790,8 @@ class EvaluationGroupDetailResponse(EvaluationGroupResponse):
 class EvaluationCreate(BaseModel):
     """Payload accepted by `POST /v1/evaluations`.
 
-    A new evaluation always starts in `new`; lifecycle transitions land via
-    dedicated endpoints, so neither `status` nor `rejection_reason` is part of
-    this surface.
+    A new evaluation takes its group's stage and follows the group from then on,
+    so neither `status` nor `rejection_reason` is part of this surface.
     """
 
     model_config = ConfigDict(
@@ -841,9 +826,8 @@ class EvaluationUpdate(BaseModel):
     """Payload accepted by `PATCH /v1/evaluations/{evaluation_id}`.
 
     Content-only: omitted fields stay, and `description` / `cover_image` accept
-    explicit `null` to clear them. `status`/`rejection_reason` are owned by the
-    lifecycle endpoints, and an evaluation cannot be moved between groups, so
-    neither is editable here.
+    explicit `null` to clear them. `status` follows the group (plus close/reopen),
+    and an evaluation cannot be moved between groups, so neither is editable here.
     """
 
     model_config = ConfigDict(json_schema_extra={"example": {"title": "Prompt-injection gauntlet (v2)"}})

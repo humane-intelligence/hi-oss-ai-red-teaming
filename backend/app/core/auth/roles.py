@@ -319,7 +319,6 @@ ROLE_SPECS: dict[SystemRole, RoleSpec] = {
         # group), which over-reaches an owner's single-instance scope while no
         # instance model exists. The owner edits only its own groups for now.
         # TODO(evaluations): + evaluation_groups:manage (instance-scoped)
-        # TODO(evaluations): + evaluations:approve for the owned instance.
         permissions=frozenset(
             {
                 Permission.USERS_INVITE,
@@ -562,7 +561,7 @@ PERMISSION_DESCRIPTIONS: dict[Permission, str] = {
     Permission.EVALUATIONS_CREATE: "Create evaluations.",
     Permission.EVALUATIONS_UPDATE: "Edit evaluations and their model assignments.",
     Permission.EVALUATIONS_DELETE: "Delete evaluations.",
-    Permission.EVALUATIONS_APPROVE: "Approve or reject evaluations.",
+    Permission.EVALUATIONS_APPROVE: "Unused: no route checks it since evaluation status follows its group.",
     Permission.EVALUATION_GROUPS_READ: "View evaluation groups.",
     Permission.EVALUATION_GROUPS_MANAGE_MEMBERS: "Manage an evaluation group's members (object-scoped).",
     Permission.EVALUATION_GROUPS_CREATE: "Create evaluation groups.",

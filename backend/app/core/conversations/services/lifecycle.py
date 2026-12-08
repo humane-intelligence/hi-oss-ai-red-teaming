@@ -44,6 +44,8 @@ async def assert_accepts_prompts(
     group_status, evaluation_status = row
     if group_status is PublicationStatus.INACTIVE:
         raise ConflictError("This evaluation group is finished, so its conversations no longer take prompts.")
+    if group_status is PublicationStatus.NOT_APPROVED:
+        raise ConflictError("This evaluation group was not approved, so its conversations take no prompts.")
     if evaluation_status in _CLOSED_EVALUATION_STATUSES:
         raise ConflictError("This evaluation is closed, so its conversations no longer take prompts.")
     if group_status is PublicationStatus.PUBLISHED:

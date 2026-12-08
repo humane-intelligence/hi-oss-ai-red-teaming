@@ -28,8 +28,8 @@ class PermissionResponse(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "key": "evaluations:approve",
-                "description": "Approve or reject evaluations.",
+                "key": "evaluations:update",
+                "description": "Edit evaluations and their model assignments.",
                 "is_delegable": True,
             }
         }
@@ -37,11 +37,11 @@ class PermissionResponse(BaseModel):
 
     key: str = Field(
         description="Namespaced permission string, `<resource>:<action>`.",
-        examples=["evaluations:approve"],
+        examples=["evaluations:update"],
     )
     description: str = Field(
         description="Human-readable purpose of the permission.",
-        examples=["Approve or reject evaluations."],
+        examples=["Edit evaluations and their model assignments."],
     )
     is_delegable: bool = Field(
         description=(

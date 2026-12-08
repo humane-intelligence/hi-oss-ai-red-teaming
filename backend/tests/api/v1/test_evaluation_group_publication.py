@@ -690,8 +690,7 @@ async def test_request_changes_unknown_group_returns_404(
 async def test_approve_clears_stale_rejection_reason(
     async_client_with_db: AsyncClient, db_session: AsyncSession
 ) -> None:
-    # A positive verdict must not carry a leftover rejection reason on the wire
-    # (mirrors approve_evaluation in services/approval.py).
+    # A positive verdict must not carry a leftover rejection reason on the wire.
     manager = await _manager(db_session)
     group = await persist_evaluation_group(db_session, status=PublicationStatus.PENDING_APPROVAL)
     group.rejection_reason = "left over from an earlier cycle"
