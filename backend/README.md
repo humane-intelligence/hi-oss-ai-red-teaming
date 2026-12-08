@@ -350,6 +350,6 @@ Tests mirror the source tree — when a new source area is added (e.g. `app/serv
 - Editor whitespace via [.editorconfig](../.editorconfig).
 - Pre-commit hooks: [.pre-commit-config.yaml](../.pre-commit-config.yaml).
 - CI runs `make lint`, `make audit` (dependency CVE scan) and `make test-cov` on every PR that touches backend code, and `make docslint` on every PR that does not: [.github/workflows/](../.github/workflows/).
-- Weekly grouped dep bumps via Dependabot: [.github/dependabot.yml](../.github/dependabot.yml).
+- Monthly grouped dep bumps via Dependabot, plus security updates grouped into one PR per ecosystem: [.github/dependabot.yml](../.github/dependabot.yml).
 - The hand-written knowledge base lives in [docs/knowledge-base/](docs/knowledge-base/); keep it current with the [`kb-sync` skill](.claude/skills/kb-sync/SKILL.md) (mirrors merged `main`, detects drift via its cursor).
 - AI assistant instructions for this repo: [CLAUDE.md](CLAUDE.md).

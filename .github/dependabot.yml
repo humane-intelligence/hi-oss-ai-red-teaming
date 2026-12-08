@@ -19,6 +19,10 @@ updates:
         update-types:
           - patch
           - minor
+      actions-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
   # Python deps via uv — bumps pyproject.toml + uv.lock.
   - package-ecosystem: uv
@@ -37,6 +41,10 @@ updates:
         update-types:
           - patch
           - minor
+      python-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
   # Frontend npm deps — bumps frontend/package.json + package-lock.json.
   - package-ecosystem: npm
@@ -65,6 +73,10 @@ updates:
         update-types:
           - patch
           - minor
+      npm-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
   # Container images — Dockerfile base images + docker-compose service images.
   - package-ecosystem: docker
