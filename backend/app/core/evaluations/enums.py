@@ -37,9 +37,11 @@ class EvaluationStatus(StrEnum):
     the two objects have different lifecycles and naming. The set is closed —
     adding a state requires a migration (`ALTER TYPE ... ADD VALUE`).
 
-    Only the `under_review → approved` / `under_review → rejected` transitions
-    are enforced today (admin approval); the rest of the graph lands with the
-    owner submit/publish flows.
+    An evaluation has no workflow of its own: it takes its group's stage
+    (`EVALUATION_STATUS_BY_GROUP_STATUS`) on every group transition and at
+    creation. The one per-evaluation move is close/reopen (`published` ⇄
+    `completed`) while the group is published. `new` is no longer assigned; the
+    value stays because dropping it from a Postgres enum is a type rewrite.
     """
 
     NEW = "new"
@@ -49,6 +51,19 @@ class EvaluationStatus(StrEnum):
     APPROVED = "approved"
     PUBLISHED = "published"
     COMPLETED = "completed"
+
+
+# The stage an evaluation shows for each stage of its group. Every key must be present:
+# `publication._save` and the create paths index it directly.
+EVALUATION_STATUS_BY_GROUP_STATUS: dict[PublicationStatus, EvaluationStatus] = {
+    PublicationStatus.DRAFT: EvaluationStatus.DRAFT,
+    PublicationStatus.CHANGES_REQUESTED: EvaluationStatus.DRAFT,
+    PublicationStatus.PENDING_APPROVAL: EvaluationStatus.UNDER_REVIEW,
+    PublicationStatus.APPROVED: EvaluationStatus.APPROVED,
+    PublicationStatus.NOT_APPROVED: EvaluationStatus.REJECTED,
+    PublicationStatus.PUBLISHED: EvaluationStatus.PUBLISHED,
+    PublicationStatus.INACTIVE: EvaluationStatus.COMPLETED,
+}
 
 
 class EvaluationGroupAccessLevel(StrEnum):

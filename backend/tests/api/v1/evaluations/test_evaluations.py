@@ -92,7 +92,7 @@ async def _caller(db_session: AsyncSession, role: Role, *, email: str) -> User:
 
 
 @pytest.mark.integration
-async def test_create_evaluation_returns_201_draft_and_location(
+async def test_create_evaluation_returns_201_at_group_stage_and_location(
     auth_db_client: AsyncClient,
     db_session: AsyncSession,
     manager_role: Role,
@@ -108,7 +108,7 @@ async def test_create_evaluation_returns_201_draft_and_location(
 
     assert response.status_code == status.HTTP_201_CREATED
     body = response.json()
-    assert body["status"] == "new"
+    assert body["status"] == "approved"  # the group's stage
     assert body["models"] == []
     assert body["created_by_id"] == str(caller.id)
     assert response.headers["Location"] == f"/api/v1/evaluations/{body['id']}"
@@ -130,7 +130,7 @@ async def test_create_evaluation_ignores_status_in_payload(
     )
 
     assert response.status_code == status.HTTP_201_CREATED
-    assert response.json()["status"] == "new"
+    assert response.json()["status"] == "approved"
 
 
 @pytest.mark.integration
@@ -783,7 +783,7 @@ async def test_duplicate_deep_copies_children_into_new_evaluation(
     body = response.json()
     new_id = body["id"]
     assert new_id != str(source_id)
-    assert body["status"] == "new"  # reset from the source's `rejected`
+    assert body["status"] == "approved"  # the group's stage, not the source's `rejected`
     assert body["rejection_reason"] is None
     assert body["title"] == "Template"
     assert body["cover_image"] == "c.png"

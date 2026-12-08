@@ -100,8 +100,17 @@ async def _assign(
 
 
 @pytest.mark.integration
-async def test_create_evaluation_starts_in_new(db_session: AsyncSession) -> None:
-    group = await persist_evaluation_group(db_session)
+@pytest.mark.parametrize(
+    ("group_status", "expected"),
+    [
+        (PublicationStatus.APPROVED, EvaluationStatus.APPROVED),
+        (PublicationStatus.PUBLISHED, EvaluationStatus.PUBLISHED),
+    ],
+)
+async def test_create_evaluation_takes_group_stage(
+    db_session: AsyncSession, group_status: PublicationStatus, expected: EvaluationStatus
+) -> None:
+    group = await persist_evaluation_group(db_session, status=group_status)
 
     evaluation = await create_evaluation(
         db_session,
@@ -112,7 +121,7 @@ async def test_create_evaluation_starts_in_new(db_session: AsyncSession) -> None
         mask_models_enabled=False,
     )
 
-    assert evaluation.status is EvaluationStatus.NEW
+    assert evaluation.status is expected
     assert evaluation.mask_models_enabled is False
     assert evaluation.created_by_id == group.created_by_id
 

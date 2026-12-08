@@ -21051,11 +21051,15 @@ components:
         adding a state requires a migration (`ALTER TYPE ... ADD VALUE`).
 
 
-        Only the `under_review → approved` / `under_review → rejected` transitions
+        An evaluation has no workflow of its own: it takes its group''s stage
 
-        are enforced today (admin approval); the rest of the graph lands with the
+        (`EVALUATION_STATUS_BY_GROUP_STATUS`) on every group transition and at
 
-        owner submit/publish flows.'
+        creation. The one per-evaluation move is close/reopen (`published` ⇄
+
+        `completed`) while the group is published. `new` is no longer assigned; the
+
+        value stays because dropping it from a Postgres enum is a type rewrite.'
     EvaluationTagKeyCreate:
       properties:
         key:
