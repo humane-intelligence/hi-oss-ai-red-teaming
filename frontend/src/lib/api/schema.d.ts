@@ -1018,7 +1018,7 @@ export interface paths {
         put?: never;
         /**
          * Create evaluation
-         * @description Create a new evaluation under a group the caller may write — an in-group role granting `evaluations:create` (the creator holds `owner` by default), or any group with `evaluation_groups:manage`. The group must be `approved` or `published`; any other lifecycle state rejects the create with a 409. The evaluation always starts in `new` — lifecycle transitions are made through dedicated endpoints, so `status` is not part of this payload.
+         * @description Create a new evaluation under a group the caller may write — an in-group role granting `evaluations:create` (the creator holds `owner` by default), or any group with `evaluation_groups:manage`. The group must be `approved` or `published`; any other lifecycle state rejects the create with a 409. The evaluation takes its group's stage (`approved` or `published`) and follows the group from then on, so `status` is not part of this payload.
          */
         post: operations["create_evaluation_endpoint_api_v1_evaluations_post"];
         delete?: never;
@@ -1038,7 +1038,7 @@ export interface paths {
         put?: never;
         /**
          * Duplicate evaluation
-         * @description Copy an evaluation into a new one in the same group, owned by the caller, starting in `new`. With `include_children=true` its model assignments, scenarios, and tasks are cloned too (runtime data — conversations, flags, reviews — and API keys are never copied); the default clones the evaluation only. The admin tag schema (both tag flags and the allowed keys) always travels with the copy, children or not, so a duplicate can't silently drop the restriction. The group must be `approved` or `published` — duplicating follows the same lifecycle gate as a create. Requires `evaluations:create`, and the caller must hold write access on the source — an in-group role granting `evaluations:create` (the creator holds `owner`), or the `evaluation_groups:manage` break-glass. Merely being able to see the source is not enough.
+         * @description Copy an evaluation into a new one in the same group, owned by the caller, at the group's stage. With `include_children=true` its model assignments, scenarios, and tasks are cloned too (runtime data — conversations, flags, reviews — and API keys are never copied); the default clones the evaluation only. The admin tag schema (both tag flags and the allowed keys) always travels with the copy, children or not, so a duplicate can't silently drop the restriction. The group must be `approved` or `published` — duplicating follows the same lifecycle gate as a create. Requires `evaluations:create`, and the caller must hold write access on the source — an in-group role granting `evaluations:create` (the creator holds `owner`), or the `evaluation_groups:manage` break-glass. Merely being able to see the source is not enough.
          */
         post: operations["duplicate_evaluation_endpoint_api_v1_evaluations__evaluation_id__duplicate_post"];
         delete?: never;
@@ -1259,7 +1259,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/evaluations/{evaluation_id}/approve": {
+    "/api/v1/evaluations/{evaluation_id}/close": {
         parameters: {
             query?: never;
             header?: never;
@@ -1269,17 +1269,17 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Approve evaluation
-         * @description Approve an evaluation awaiting review. Admin-only.
+         * Close evaluation
+         * @description End one evaluation of a published group early (`published` → `completed`). Requires write access to the group (its owner, or `evaluation_groups:manage`).
          */
-        post: operations["approve_evaluation_endpoint_api_v1_evaluations__evaluation_id__approve_post"];
+        post: operations["close_evaluation_endpoint_api_v1_evaluations__evaluation_id__close_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/evaluations/{evaluation_id}/reject": {
+    "/api/v1/evaluations/{evaluation_id}/reopen": {
         parameters: {
             query?: never;
             header?: never;
@@ -1289,10 +1289,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reject evaluation
-         * @description Reject an evaluation awaiting review, recording the reason. Admin-only.
+         * Reopen evaluation
+         * @description Undo a close (`completed` → `published`) while the group is still published. Requires write access to the group (its owner, or `evaluation_groups:manage`).
          */
-        post: operations["reject_evaluation_endpoint_api_v1_evaluations__evaluation_id__reject_post"];
+        post: operations["reopen_evaluation_endpoint_api_v1_evaluations__evaluation_id__reopen_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5630,9 +5630,8 @@ export interface components {
          * EvaluationCreate
          * @description Payload accepted by `POST /v1/evaluations`.
          *
-         *     A new evaluation always starts in `new`; lifecycle transitions land via
-         *     dedicated endpoints, so neither `status` nor `rejection_reason` is part of
-         *     this surface.
+         *     A new evaluation takes its group's stage and follows the group from then on,
+         *     so neither `status` nor `rejection_reason` is part of this surface.
          * @example {
          *       "description": "Coordinate jailbreak attempts against the masked fleet.",
          *       "evaluation_group_id": "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
@@ -6344,9 +6343,6 @@ export interface components {
         /**
          * EvaluationGroupRejectRequest
          * @description Payload for `POST /v1/evaluation-groups/{group_id}/reject`.
-         *
-         *     Same contract as `EvaluationRejectRequest`, kept separate so each resource
-         *     owns its OpenAPI schema and the two can diverge without a shared-model dance.
          * @example {
          *       "rejection_reason": "Engagement scope too broad."
          *     }
@@ -6836,20 +6832,6 @@ export interface components {
             tokens_by_model: components["schemas"]["TokensByModelMetrics"][];
         };
         /**
-         * EvaluationRejectRequest
-         * @description Payload for `POST /v1/evaluations/{evaluation_id}/reject`.
-         * @example {
-         *       "rejection_reason": "Out of scope for this engagement."
-         *     }
-         */
-        EvaluationRejectRequest: {
-            /**
-             * Rejection Reason
-             * @description Why the evaluation is being rejected.
-             */
-            rejection_reason: string;
-        };
-        /**
          * EvaluationResponse
          * @description Public view of an `Evaluation` row, including its assigned models.
          *
@@ -6955,7 +6937,7 @@ export interface components {
             effective_license: components["schemas"]["DataLicenseSummary"];
             /**
              * Rejection Reason
-             * @description Reason recorded when the evaluation was rejected.
+             * @description Legacy: set only by the retired per-evaluation reject. A `rejected` evaluation is one whose group was rejected; the reason is the group's `rejection_reason`.
              */
             rejection_reason?: string | null;
             /**
@@ -6996,9 +6978,12 @@ export interface components {
          *     the two objects have different lifecycles and naming. The set is closed —
          *     adding a state requires a migration (`ALTER TYPE ... ADD VALUE`).
          *
-         *     Only the `under_review → approved` / `under_review → rejected` transitions
-         *     are enforced today (admin approval); the rest of the graph lands with the
-         *     owner submit/publish flows.
+         *     An evaluation has no workflow of its own: it takes its group's stage on every
+         *     group transition and at creation (a draft or changes-requested group →
+         *     `draft`, pending approval → `under_review`, approved → `approved`, not
+         *     approved → `rejected`, published → `published`, inactive → `completed`). The
+         *     one per-evaluation move is close/reopen (`published` ⇄ `completed`) while the
+         *     group is published. `new` is no longer assigned.
          * @enum {string}
          */
         EvaluationStatus: "new" | "draft" | "under_review" | "rejected" | "approved" | "published" | "completed";
@@ -7056,9 +7041,8 @@ export interface components {
          * @description Payload accepted by `PATCH /v1/evaluations/{evaluation_id}`.
          *
          *     Content-only: omitted fields stay, and `description` / `cover_image` accept
-         *     explicit `null` to clear them. `status`/`rejection_reason` are owned by the
-         *     lifecycle endpoints, and an evaluation cannot be moved between groups, so
-         *     neither is editable here.
+         *     explicit `null` to clear them. `status` follows the group (plus close/reopen),
+         *     and an evaluation cannot be moved between groups, so neither is editable here.
          * @example {
          *       "title": "Prompt-injection gauntlet (v2)"
          *     }
@@ -8771,9 +8755,9 @@ export interface components {
          *     stays in one place.
          * @example {
          *       "created_at": "2026-01-01T12:00:00Z",
-         *       "description": "Your evaluation 'Prompt-injection sweep' was approved.",
+         *       "description": "Your evaluation group 'Prompt-injection sweep' was approved.",
          *       "id": "c1d2e3f4-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
-         *       "name": "Evaluation approved",
+         *       "name": "Evaluation group approved",
          *       "object_id": "a1b2c3d4-1111-2222-3333-444455556666",
          *       "object_type": "evaluation",
          *       "read": false,
@@ -9949,22 +9933,22 @@ export interface components {
          * PermissionResponse
          * @description One entry in the permission catalog — a namespaced key, its description, and delegability.
          * @example {
-         *       "description": "Approve or reject evaluations.",
+         *       "description": "Edit evaluations and their model assignments.",
          *       "is_delegable": true,
-         *       "key": "evaluations:approve"
+         *       "key": "evaluations:update"
          *     }
          */
         PermissionResponse: {
             /**
              * Key
              * @description Namespaced permission string, `<resource>:<action>`.
-             * @example evaluations:approve
+             * @example evaluations:update
              */
             key: string;
             /**
              * Description
              * @description Human-readable purpose of the permission.
-             * @example Approve or reject evaluations.
+             * @example Edit evaluations and their model assignments.
              */
             description: string;
             /**
@@ -18196,7 +18180,7 @@ export interface operations {
             };
         };
     };
-    approve_evaluation_endpoint_api_v1_evaluations__evaluation_id__approve_post: {
+    close_evaluation_endpoint_api_v1_evaluations__evaluation_id__close_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -18246,7 +18230,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Evaluation is not awaiting review. */
+            /** @description Evaluation or its group is not in a state that allows this move. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18278,7 +18262,7 @@ export interface operations {
             };
         };
     };
-    reject_evaluation_endpoint_api_v1_evaluations__evaluation_id__reject_post: {
+    reopen_evaluation_endpoint_api_v1_evaluations__evaluation_id__reopen_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -18287,11 +18271,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EvaluationRejectRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -18332,7 +18312,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Evaluation is not awaiting review. */
+            /** @description Evaluation or its group is not in a state that allows this move. */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -390,6 +390,24 @@ async def test_send_in_a_finished_group_returns_409_even_for_its_owner(
     assert "finished" in response.json()["detail"]
 
 
+async def test_send_in_a_rejected_group_says_it_was_not_approved(
+    async_client_with_db: AsyncClient, db_session: AsyncSession
+) -> None:
+    user = await _user(db_session, ["conversations:update"])
+    conversation = await _conversation(db_session, user)
+    evaluation = await db_session.get_one(Evaluation, conversation.evaluation_id)
+    group = await db_session.get_one(EvaluationGroup, evaluation.evaluation_group_id)
+    group.status = PublicationStatus.NOT_APPROVED
+    evaluation.status = EvaluationStatus.REJECTED
+    await db_session.flush()
+
+    with as_user(user):
+        response = await async_client_with_db.post(_url(conversation), json={"content": "one more"})
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert "not approved" in response.json()["detail"]
+
+
 @pytest.mark.parametrize("evaluation_status", [EvaluationStatus.REJECTED, EvaluationStatus.COMPLETED])
 async def test_send_on_a_closed_evaluation_returns_409(
     async_client_with_db: AsyncClient, db_session: AsyncSession, evaluation_status: EvaluationStatus

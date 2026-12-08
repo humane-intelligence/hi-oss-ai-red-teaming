@@ -8,9 +8,9 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 
-export type FilterOption = { value: string; label: string }
+export type FilterOption = { value: string; label: ReactNode }
 
 export function FilterSelect({
   id,

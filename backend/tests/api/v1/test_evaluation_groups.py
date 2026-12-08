@@ -29,6 +29,7 @@ from app.core.auth.roles import ROLE_PERMISSIONS
 from app.core.auth.roles import SystemRole
 from app.core.auth.services.users import create_user
 from app.core.evaluations.enums import EvaluationGroupAccessLevel
+from app.core.evaluations.enums import EvaluationStatus
 from app.core.evaluations.enums import MetricsAccessLevel
 from app.core.evaluations.enums import PublicationStatus
 from app.core.evaluations.models import Evaluation
@@ -2265,6 +2266,7 @@ async def test_duplicate_deep_copies_children_into_new_draft(
     assert new_eval.id != eval_id
     assert new_eval.title == "Eval A"
     assert new_eval.created_by_id == caller.id
+    assert new_eval.status is EvaluationStatus.DRAFT
 
     new_scenarios = (
         (await db_session.execute(select(Scenario).where(col(Scenario.evaluation_id) == new_eval.id))).scalars().all()

@@ -36,6 +36,7 @@ from app.core.auth.services.roles import get_role_by_name
 from app.core.evaluations.access import caller_live_organization_select
 from app.core.evaluations.access import group_visible_to
 from app.core.evaluations.access import resolve_metrics_scope
+from app.core.evaluations.enums import EVALUATION_STATUS_BY_GROUP_STATUS
 from app.core.evaluations.enums import GROUP_STATUSES_ACCEPTING_EVALUATIONS
 from app.core.evaluations.enums import EvaluationGroupAccessLevel
 from app.core.evaluations.enums import MetricsAccessLevel
@@ -606,7 +607,7 @@ async def duplicate_evaluation_group(
     scenarios + tasks, and their model assignments (again the same shared `AiModel`
     rows — no secrets: the API key lives on the `AiModel`, untouched). Runtime data
     is never copied: conversations, messages, flags, reviews. The copy starts in
-    `draft`; child evaluations reset to their default status (`new`).
+    `draft`, and so do its child evaluations.
 
     Duplicating needs write access on the source — the same owner-or-manage gate as
     a group edit (`assert_group_write_access` for `evaluation_groups:update`): an
@@ -696,6 +697,7 @@ async def duplicate_evaluation_group(
             data_license_id=src_eval.data_license_id,
             created_by_id=caller_id,
             evaluation_group_id=copy.id,
+            status=EVALUATION_STATUS_BY_GROUP_STATUS[copy.status],
         )
         session.add(new_eval)
         for src_tag_key in tag_keys_by_eval[src_eval.id]:

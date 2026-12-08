@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "02 · Evaluation content authoring",
-    "description": "CRUD over an evaluation's content tree: scenarios (+ reorder), tasks, and model assignments, plus evaluation edit/teardown.\n\n**Prereqs:** run `00-bootstrap` first with the `local` environment — this collection reuses `{{access_token}}`, `{{group_id}}`, and `{{model_id}}` from it. It then creates its **own** working evaluation (so bootstrap's seeded evaluation/conversation are untouched) and deletes it in teardown.\n\nFully unattended — no email/SSE friction. Run top-to-bottom: **Setup → Scenarios → Tasks → Model assignment → Read side → Lifecycle & duplicate → Teardown**.\n\n**Folder D — read side.** The evaluation detail plus the two flat cross-parent lists (`GET /evaluations`, `GET /scenarios`) and their `evaluation_group_id` / `evaluation_id` / `search` filters. Pagination caps `limit` at **100**. The filter assertions check that *every* returned row matches, not merely that ours is present, so a filter that stopped filtering would fail here.\n\n**Folder E — lifecycle & duplicate.** `POST /evaluations/{id}/approve|reject` are `evaluations:approve` (admin-only) and move `under_review → approved|rejected`. A created evaluation is `new`, so both assert a deterministic **409**. ⚠ **There is no `submit` route at the evaluation level** — unlike evaluation *groups*, whose whole chain is API-driven in `03` — so `under_review` is unreachable through the API and the 200 path needs a manual precondition: `make dbshell` then `UPDATE evaluations SET status='under_review' WHERE id='<content_eval_id>';`. Each request's description spells this out; the 409 is the honest unattended result, not a stand-in for an untested success path.\n\nThe folder also covers `POST /evaluations/{id}/duplicate` and `POST /evaluation-groups/{id}/duplicate` with `include_children=true` (a group copy always lands as a `draft` owned by the caller), and the scenario DELETE folder A left open. The **duplicated group leaks** — groups have no DELETE route.\n\nVerified green on a live stack: 51/51 assertions (Newman, chained after `00-bootstrap`).",
+    "description": "CRUD over an evaluation's content tree: scenarios (+ reorder), tasks, and model assignments, plus evaluation edit/teardown.\n\n**Prereqs:** run `00-bootstrap` first with the `local` environment — this collection reuses `{{access_token}}`, `{{group_id}}`, and `{{model_id}}` from it. It then creates its **own** working evaluation (so bootstrap's seeded evaluation/conversation are untouched) and deletes it in teardown.\n\nFully unattended — no email/SSE friction. Run top-to-bottom: **Setup → Scenarios → Tasks → Model assignment → Read side → Lifecycle & duplicate → Teardown**.\n\n**Folder D — read side.** The evaluation detail plus the two flat cross-parent lists (`GET /evaluations`, `GET /scenarios`) and their `evaluation_group_id` / `evaluation_id` / `search` filters. Pagination caps `limit` at **100**. The filter assertions check that *every* returned row matches, not merely that ours is present, so a filter that stopped filtering would fail here.\n\n**Folder E — lifecycle & duplicate.** An evaluation's status follows its group; the one per-evaluation move is `POST /evaluations/{id}/close|reopen` (`published ⇄ completed`, only while the group is `published`). Bootstrap's group is `approved`, so both assert a deterministic **409**.\n\nThe folder also covers `POST /evaluations/{id}/duplicate` and `POST /evaluation-groups/{id}/duplicate` with `include_children=true` (a group copy always lands as a `draft` owned by the caller), and the scenario DELETE folder A left open. The **duplicated group leaks** — groups have no DELETE route.\n\nVerified green on a live stack: 51/51 assertions (Newman, chained after `00-bootstrap`).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -255,7 +255,7 @@
                   "pm.test('→ 200', () => pm.response.to.have.status(200));",
                   "const b = pm.response.json();",
                   "pm.test('it is the one we built', () => pm.expect(b.id).to.eql(pm.collectionVariables.get('content_eval_id')));",
-                  "pm.test('created evaluations start at status new', () => pm.expect(b.status).to.eql('new'));",
+                  "pm.test('created evaluations take the group stage', () => pm.expect(b.status).to.eql('approved'));",
                   "pm.test('the resolved licence rides along as an object, not a bare SPDX string', () => { pm.expect(b.effective_license).to.be.an('object'); pm.expect(b.effective_license.id).to.be.a('string'); pm.expect(b.effective_license.name).to.be.a('string'); });",
                   "pm.test('the models array reflects the unassign in folder C — present but empty', () => { pm.expect(b.models).to.be.an('array'); pm.expect(b.models).to.have.lengthOf(0); });"
                 ]
@@ -417,7 +417,7 @@
       "name": "E · Lifecycle, duplicate & scenario delete",
       "item": [
         {
-          "name": "1 · Approve from the wrong state → 409",
+          "name": "1 · Close outside a published group → 409",
           "event": [
             {
               "listen": "test",
@@ -425,7 +425,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('→ 409', () => pm.response.to.have.status(409));",
-                  "pm.test('names both states', () => { const d = pm.response.json().detail; pm.expect(d).to.include('new'); pm.expect(d).to.include('approved'); });"
+                  "pm.test('names the group state', () => pm.expect(pm.response.json().detail).to.include('approved'));"
                 ]
               }
             }
@@ -434,7 +434,7 @@
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/api/v1/evaluations/{{content_eval_id}}/approve",
+              "raw": "{{base_url}}/api/v1/evaluations/{{content_eval_id}}/close",
               "host": [
                 "{{base_url}}"
               ],
@@ -443,15 +443,15 @@
                 "v1",
                 "evaluations",
                 "{{content_eval_id}}",
-                "approve"
+                "close"
               ]
             },
-            "description": "`evaluations:approve` (admin-only). The transition is `under_review → approved|rejected`, and a freshly created evaluation is `new`, so this is a **409** — the deterministic, unattended outcome.\n\n**⚠ Reaching the 200 needs a manual precondition.** There is no `submit` route at the *evaluation* level (unlike evaluation **groups**, which have the full `submit`/`approve`/`request-changes`/`reject` chain — see `03`), so `under_review` cannot be reached through the API at all. To see the success path:\n\n```\nmake dbshell\nUPDATE evaluations SET status='under_review' WHERE id='<content_eval_id>';\n```\n\nthen re-run this request and expect 200 with `status: \"approved\"`. The 409 asserted here is the honest unattended result, not a stand-in for an untested success path."
+            "description": "`evaluations:update` on the group (owner, or `evaluation_groups:manage`). Closing moves one `published` evaluation to `completed`, so it needs a **published** group; bootstrap's group is only `approved` (and this evaluation took that stage at create), so this is a deterministic **409**. Publishing the group would turn it into a 200, but it would also change what the other folders run against."
           },
           "response": []
         },
         {
-          "name": "2 · Reject from the wrong state → 409",
+          "name": "2 · Reopen an evaluation that is not closed → 409",
           "event": [
             {
               "listen": "test",
@@ -465,14 +465,9 @@
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
-              "raw": "{{base_url}}/api/v1/evaluations/{{content_eval_id}}/reject",
+              "raw": "{{base_url}}/api/v1/evaluations/{{content_eval_id}}/reopen",
               "host": [
                 "{{base_url}}"
               ],
@@ -481,19 +476,10 @@
                 "v1",
                 "evaluations",
                 "{{content_eval_id}}",
-                "reject"
+                "reopen"
               ]
             },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"rejection_reason\": \"Out of scope for this engagement.\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "description": "Same source-state rule and the same `dbshell` precondition as step 1. `rejection_reason` is required on the reject body and is persisted onto the evaluation."
+            "description": "Same gate. Reopening moves a closed (`completed`) evaluation back to `published`; this one was never closed, so **409**."
           },
           "response": []
         },
@@ -509,7 +495,7 @@
                   "pm.collectionVariables.set('dup_eval_id', pm.response.json().id);",
                   "const b = pm.response.json();",
                   "pm.test('the copy is a fresh row', () => pm.expect(b.id).to.not.eql(pm.collectionVariables.get('content_eval_id')));",
-                  "pm.test('and starts at status new', () => pm.expect(b.status).to.eql('new'));",
+                  "pm.test('and takes the group stage', () => pm.expect(b.status).to.eql('approved'));",
                   "pm.test('it lands in the same group', () => pm.expect(b.evaluation_group_id).to.eql(pm.environment.get('group_id')));"
                 ]
               }
@@ -763,7 +749,7 @@
           "response": []
         }
       ],
-      "description": "The admin approve/reject guards (both **409** from the create-time `new` status — the success path needs a documented `dbshell` precondition, since no route can reach `under_review`), the evaluation and group duplicate paths with `include_children`, and the scenario delete folder A left open. Self-cleaning apart from the duplicated group, which has no DELETE."
+      "description": "Close/reopen (both **409**: bootstrap's group is `approved`, not `published`, and the evaluation was never closed), the evaluation and group duplicate paths with `include_children`, and the scenario delete folder A left open. Self-cleaning apart from the duplicated group, which has no DELETE."
     },
     {
       "name": "Teardown",

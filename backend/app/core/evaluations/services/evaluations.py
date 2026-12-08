@@ -36,6 +36,7 @@ from sqlmodel import col
 
 from app.core.auth.roles import Permission
 from app.core.evaluations.access import group_visible_to
+from app.core.evaluations.enums import EVALUATION_STATUS_BY_GROUP_STATUS
 from app.core.evaluations.enums import GROUP_STATUSES_ACCEPTING_EVALUATIONS
 from app.core.evaluations.enums import PublicationStatus
 from app.core.evaluations.filters import EvaluationFilters
@@ -64,6 +65,20 @@ from app.core.platform_settings.service import get_platform_settings
 from app.core.restore import deleted_select
 from app.core.restore import restore_row
 from app.core.soft_delete import with_live
+
+
+async def lock_group_status(session: AsyncSession, group_id: UUID) -> PublicationStatus:
+    """Read a group's status under a share lock held to the end of the transaction.
+
+    Anything that writes an evaluation status derived from its group reads the group
+    through here: a group transition takes the row `FOR UPDATE` before cascading, so it
+    waits for this transaction (and vice versa), and the derived status can't go stale.
+    """
+    return (
+        await session.execute(
+            select(col(EvaluationGroup.status)).where(col(EvaluationGroup.id) == group_id).with_for_update(read=True)
+        )
+    ).scalar_one()
 
 
 def _assert_group_accepts_evaluations(group_id: UUID, group_status: PublicationStatus) -> None:
@@ -157,9 +172,9 @@ async def authorize_evaluation_mutation(
 
     Returns:
         ``(group_id, status)`` for the parent group, both already fetched by the
-        gate's lookup — so the assign path can gate the allowed-model subset and the
-        duplicate path can enforce the lifecycle allowlist without a second query.
-        Most callers ignore it.
+        gate's lookup — so the assign path can gate the allowed-model subset without
+        a second query. The status is unlocked: a caller deriving state from it must
+        re-read it with `lock_group_status`.
 
     Raises:
         NotFoundError: If no live evaluation ``evaluation_id`` exists under a live
@@ -306,7 +321,7 @@ async def create_evaluation(  # noqa: PLR0913 — keyword-only args mirror the e
     tags_restricted: bool = False,
     data_license_id: UUID | None = None,
 ) -> Evaluation:
-    """Create a draft evaluation under an existing group the caller can write.
+    """Create an evaluation under an existing group the caller can write.
 
     The parent group is resolved first so a missing group surfaces as a clean
     404 rather than an opaque FK violation, then the object-scope write gate
@@ -316,8 +331,8 @@ async def create_evaluation(  # noqa: PLR0913 — keyword-only args mirror the e
     the group must also be in a state accepting evaluations
     (`GROUP_STATUSES_ACCEPTING_EVALUATIONS`), checked after the write gate so the
     404/403 split stays authoritative and the 409 never leaks a group the caller
-    couldn't write anyway. ``status`` is left to its `new` default — lifecycle
-    transitions are a separate concern. ``created_by_id`` records the authoring
+    couldn't write anyway. ``status`` is the group's stage
+    (`EVALUATION_STATUS_BY_GROUP_STATUS`). ``created_by_id`` records the authoring
     caller (attribution only).
 
     Raises:
@@ -340,7 +355,8 @@ async def create_evaluation(  # noqa: PLR0913 — keyword-only args mirror the e
         permission=Permission.EVALUATIONS_CREATE,
         missing_message=f"Evaluation group {evaluation_group_id} not found.",
     )
-    _assert_group_accepts_evaluations(group.id, group.status)
+    group_status = await lock_group_status(session, group.id)
+    _assert_group_accepts_evaluations(group.id, group_status)
     if data_license_id is not None:
         await validate_license_ref(session, data_license_id)
 
@@ -354,6 +370,7 @@ async def create_evaluation(  # noqa: PLR0913 — keyword-only args mirror the e
         tags_enabled=tags_enabled,
         tags_restricted=tags_restricted,
         data_license_id=data_license_id,
+        status=EVALUATION_STATUS_BY_GROUP_STATUS[group_status],
     )
     session.add(evaluation)
     await session.flush()
@@ -371,7 +388,7 @@ async def duplicate_evaluation(
     can_manage: bool,
     include_children: bool = False,
 ) -> Evaluation:
-    """Copy an evaluation into a fresh `new` row in the same group, owned by the caller.
+    """Copy an evaluation into a new row in the same group, owned by the caller.
 
     Always copies the evaluation's own fields (title/description/mask/cover/license), the admin
     tag schema — both flags plus the allowed keys, since the flag alone would forbid every tag —
@@ -380,8 +397,8 @@ async def duplicate_evaluation(
     scenarios + tasks — referencing the same shared `AiModel` rows (no secrets: the
     API key lives on the `AiModel`, untouched), skipping any assignment whose model is
     soft-deleted so the copy can't resurrect a dead reference. Runtime data is never
-    copied: conversations, messages, flags, reviews. The copy starts in `new` — the
-    evaluation has no draft/publish gate (unlike a group, which duplicates into `draft`).
+    copied: conversations, messages, flags, reviews. The copy takes the group's stage,
+    like any new evaluation in it.
 
     Duplicating needs write access on the source — the same object-scope gate as a
     create (`authorize_evaluation_mutation` for `evaluations:create`): an in-group role
@@ -398,13 +415,14 @@ async def duplicate_evaluation(
         ForbiddenError: If the caller can see the source but lacks write access on it.
         ConflictError: If the parent group is not approved or published.
     """
-    _, group_status = await authorize_evaluation_mutation(
+    group_id, _ = await authorize_evaluation_mutation(
         session,
         source_evaluation_id,
         caller_id=caller_id,
         can_manage=can_manage,
         permission=Permission.EVALUATIONS_CREATE,
     )
+    group_status = await lock_group_status(session, group_id)
     source = await get_evaluation(session, source_evaluation_id, with_models=include_children)
     _assert_group_accepts_evaluations(source.evaluation_group_id, group_status)
 
@@ -416,6 +434,7 @@ async def duplicate_evaluation(
         data_license_id=source.data_license_id,
         created_by_id=caller_id,
         evaluation_group_id=source.evaluation_group_id,
+        status=EVALUATION_STATUS_BY_GROUP_STATUS[group_status],
     )
     session.add(copy)
     if include_children:

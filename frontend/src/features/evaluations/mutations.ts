@@ -32,7 +32,7 @@ export function useCreateEvaluation() {
   })
 }
 
-// Copy an evaluation into a fresh `new` row in the same group, owned by the caller.
+// Copy an evaluation into a new row in the same group (at the group's stage), owned by the caller.
 // `includeChildren` also deep-copies its model assignments, scenarios, and tasks.
 export function useDuplicateEvaluation() {
   const invalidate = useInvalidateEvaluation()
@@ -76,35 +76,34 @@ export function useUpdateEvaluation(id: string) {
   })
 }
 
-export function useApproveEvaluation(id: string) {
+export function useCloseEvaluation(id: string) {
   const invalidate = useInvalidateEvaluation(id)
   return useMutation({
     mutationFn: async () =>
       unwrap(
-        await apiClient.POST('/api/v1/evaluations/{evaluation_id}/approve', {
+        await apiClient.POST('/api/v1/evaluations/{evaluation_id}/close', {
           params: { path: { evaluation_id: id } },
         }),
       ),
     onSuccess: () => {
       invalidate()
-      toast.success('Evaluation approved')
+      toast.success('Evaluation closed')
     },
   })
 }
 
-export function useRejectEvaluation(id: string) {
+export function useReopenEvaluation(id: string) {
   const invalidate = useInvalidateEvaluation(id)
   return useMutation({
-    mutationFn: async (rejection_reason: string) =>
+    mutationFn: async () =>
       unwrap(
-        await apiClient.POST('/api/v1/evaluations/{evaluation_id}/reject', {
+        await apiClient.POST('/api/v1/evaluations/{evaluation_id}/reopen', {
           params: { path: { evaluation_id: id } },
-          body: { rejection_reason },
         }),
       ),
     onSuccess: () => {
       invalidate()
-      toast.success('Evaluation rejected')
+      toast.success('Evaluation reopened')
     },
   })
 }

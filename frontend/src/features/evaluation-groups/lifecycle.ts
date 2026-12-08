@@ -45,6 +45,8 @@ export function promptsBlockedReason(
   if (groupStatus === undefined || evaluationStatus === undefined) return undefined
   if (groupStatus === 'inactive')
     return 'This evaluation group is finished, so its conversations no longer take prompts.'
+  if (groupStatus === 'not_approved')
+    return 'This evaluation group was not approved, so its conversations take no prompts.'
   if (evaluationStatus === 'rejected' || evaluationStatus === 'completed')
     return 'This evaluation is closed, so its conversations no longer take prompts.'
   if (groupStatus === 'published' || mayEditEvaluation) return undefined

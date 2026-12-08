@@ -16,6 +16,7 @@ describe('promptsBlockedReason', () => {
     expect(promptsBlockedReason('inactive', 'new', true)).toMatch(/finished/)
     expect(promptsBlockedReason('published', 'rejected', true)).toMatch(/closed/)
     expect(promptsBlockedReason('published', 'completed', true)).toMatch(/closed/)
+    expect(promptsBlockedReason('not_approved', 'rejected', true)).toMatch(/not approved/)
   })
 
   it('gives no reason while a status is still unknown', () => {

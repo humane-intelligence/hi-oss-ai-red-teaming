@@ -71,6 +71,9 @@ export const AUDIT_ACTIONS: string[] = [
   'evaluation.duplicate',
   'evaluation.update',
   'evaluation.delete',
+  'evaluation.close',
+  'evaluation.reopen',
+  // Retired with the per-evaluation approval; older rows still carry them.
   'evaluation.approve',
   'evaluation.reject',
   'evaluation.tag_key_add',

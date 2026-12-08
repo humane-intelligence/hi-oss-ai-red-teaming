@@ -1,7 +1,6 @@
 """Evaluation-group publication transitions — submit / publish / finish / approve / request-changes / reject.
 
-Same shape as the evaluation approval service (`services/approval.py`): an
-allowed-transition table is the guard, so a wrong source state is a 409, not a
+An allowed-transition table is the guard, so a wrong source state is a 409, not a
 silent no-op. `submit` moves `draft`/`changes_requested → pending_approval`;
 `approve`/`request-changes`/`reject` are the moderation verdicts on a
 `pending_approval` group (`→ approved` / `→ changes_requested` / `→ not_approved`).
@@ -18,10 +17,14 @@ so an owner can't bounce or reject their own group.
 
 from uuid import UUID
 
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col
 
 from app.core.auth.roles import Permission
+from app.core.evaluations.enums import EVALUATION_STATUS_BY_GROUP_STATUS
 from app.core.evaluations.enums import PublicationStatus
+from app.core.evaluations.models import Evaluation
 from app.core.evaluations.models import EvaluationGroup
 from app.core.evaluations.services.evaluation_groups import assert_group_publishable
 from app.core.evaluations.services.evaluation_groups import assert_group_submittable
@@ -50,8 +53,18 @@ def _assert_transition(group: EvaluationGroup, target: PublicationStatus) -> Non
 
 
 async def _save(session: AsyncSession, group: EvaluationGroup) -> EvaluationGroup:
+    """Persist a group transition and move every evaluation in it to the matching stage.
+
+    Overwriting an evaluation closed by hand is safe: closing needs a `published` group,
+    whose only way on is `inactive`, which maps to `completed` anyway.
+    """
     session.add(group)
     await session.flush()
+    await session.execute(
+        update(Evaluation)
+        .where(col(Evaluation.evaluation_group_id) == group.id)
+        .values(status=EVALUATION_STATUS_BY_GROUP_STATUS[group.status])
+    )
     await session.refresh(group, attribute_names=["updated_at"])
     return group
 
@@ -194,8 +207,7 @@ async def approve_evaluation_group(
     Object-role gated like the group PATCH (same 404/403 split): the owner may
     approve their own group, and a manager (break-glass) may approve any — owner OR
     manage, not manage-only. Clears any stale `rejection_reason` so an approved
-    group never carries it on the wire (mirrors `approve_evaluation` in
-    `services/approval.py`).
+    group never carries it on the wire.
 
     Raises:
         NotFoundError: If no live group matches ``group_id`` visible to the caller.

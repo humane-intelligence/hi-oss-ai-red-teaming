@@ -6,7 +6,9 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth.models import User
+from app.core.evaluations.enums import EVALUATION_STATUS_BY_GROUP_STATUS
 from app.core.evaluations.enums import EvaluationGroupAccessLevel
+from app.core.evaluations.enums import EvaluationStatus
 from app.core.evaluations.enums import PublicationStatus
 from app.core.evaluations.models import Evaluation
 from app.core.evaluations.models import EvaluationGroup
@@ -282,3 +284,73 @@ async def test_verdict_by_owner_notifies_nobody(db_session: AsyncSession) -> Non
     await reject_evaluation_group(db_session, group.id, caller_id=group.created_by_id, rejection_reason="mine")
 
     assert await _owner_notifications(db_session, group) == []
+
+
+async def _statuses(db_session: AsyncSession, *evaluations: Evaluation) -> list[EvaluationStatus]:
+    for evaluation in evaluations:
+        await db_session.refresh(evaluation, attribute_names=["status"])
+    return [evaluation.status for evaluation in evaluations]
+
+
+async def test_publish_moves_every_evaluation_including_tombstoned(db_session: AsyncSession) -> None:
+    group = await persist_evaluation_group(db_session, status=PublicationStatus.APPROVED)
+    live = await _persist_evaluation(db_session, group, title="live")
+    await _persist_scenario(db_session, live)
+    dead = await _persist_evaluation(db_session, group, title="dead")
+    dead.soft_delete(None)
+    other_group = await persist_evaluation_group(db_session, status=PublicationStatus.APPROVED)
+    bystander = await _persist_evaluation(db_session, other_group)
+    await db_session.flush()
+
+    await publish_evaluation_group(db_session, group.id, caller_id=group.created_by_id, can_manage=False)
+
+    assert await _statuses(db_session, live, dead, bystander) == [
+        EvaluationStatus.PUBLISHED,
+        EvaluationStatus.PUBLISHED,
+        EvaluationStatus.NEW,
+    ]
+
+
+async def test_finish_completes_evaluations_closed_or_not(db_session: AsyncSession) -> None:
+    group = await persist_evaluation_group(db_session, status=PublicationStatus.PUBLISHED)
+    running = await _persist_evaluation(db_session, group, title="running")
+    closed = await _persist_evaluation(db_session, group, title="closed")
+    closed.status = EvaluationStatus.COMPLETED
+    await db_session.flush()
+
+    await finish_evaluation_group(db_session, group.id, caller_id=group.created_by_id, can_manage=False)
+
+    assert await _statuses(db_session, running, closed) == [EvaluationStatus.COMPLETED] * 2
+
+
+async def test_approve_moves_evaluations_to_approved(db_session: AsyncSession) -> None:
+    group = await persist_evaluation_group(db_session, status=PublicationStatus.PENDING_APPROVAL)
+    evaluation = await _persist_evaluation(db_session, group)
+
+    await approve_evaluation_group(db_session, group.id, caller_id=group.created_by_id, can_manage=False)
+
+    assert await _statuses(db_session, evaluation) == [EvaluationStatus.APPROVED]
+
+
+async def test_request_changes_moves_evaluations_back_to_draft(db_session: AsyncSession) -> None:
+    group = await persist_evaluation_group(db_session, status=PublicationStatus.PENDING_APPROVAL)
+    evaluation = await _persist_evaluation(db_session, group)
+    caller = await _persist_user(db_session)
+
+    await request_changes_for_evaluation_group(db_session, group.id, caller_id=caller.id)
+
+    assert await _statuses(db_session, evaluation) == [EvaluationStatus.DRAFT]
+
+
+async def test_reject_moves_evaluations_to_rejected(db_session: AsyncSession) -> None:
+    group = await persist_evaluation_group(db_session, status=PublicationStatus.PENDING_APPROVAL)
+    evaluation = await _persist_evaluation(db_session, group)
+    caller = await _persist_user(db_session)
+
+    await reject_evaluation_group(db_session, group.id, caller_id=caller.id, rejection_reason="no")
+
+    assert await _statuses(db_session, evaluation) == [EvaluationStatus.REJECTED]
+
+
+def test_every_group_status_maps_to_an_evaluation_status() -> None:
+    assert set(EVALUATION_STATUS_BY_GROUP_STATUS) == set(PublicationStatus)

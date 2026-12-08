@@ -1270,7 +1270,7 @@ async def _audit_row(db_session: AsyncSession, action: AuditAction) -> AuditLog:
 
 @pytest_asyncio.fixture
 async def mutator_role(db_session: AsyncSession) -> Role:
-    """Evaluations CRUD + approve + the `evaluation_groups:manage` break-glass (so mutations
+    """Evaluations CRUD + the `evaluation_groups:manage` break-glass (so mutations
     authorize without an in-group role) + audit read."""
     role = Role(
         name="eval-mutator",
@@ -1280,7 +1280,6 @@ async def mutator_role(db_session: AsyncSession) -> Role:
             Permission.EVALUATIONS_CREATE.value,
             Permission.EVALUATIONS_UPDATE.value,
             Permission.EVALUATIONS_DELETE.value,
-            Permission.EVALUATIONS_APPROVE.value,
             Permission.EVALUATION_GROUPS_MANAGE.value,
             Permission.AUDIT_READ.value,
         ],
@@ -1291,8 +1290,10 @@ async def mutator_role(db_session: AsyncSession) -> Role:
     return role
 
 
-async def _an_evaluation(db_session: AsyncSession, **kwargs: Any) -> Evaluation:
-    group = await persist_evaluation_group(db_session)
+async def _an_evaluation(
+    db_session: AsyncSession, *, group_status: PublicationStatus = PublicationStatus.APPROVED, **kwargs: Any
+) -> Evaluation:
+    group = await persist_evaluation_group(db_session, status=group_status)
     row = Evaluation(
         title=kwargs.pop("title", "Eval"),
         description=kwargs.pop("description", "d"),
@@ -1485,54 +1486,40 @@ async def test_model_unassign_is_audited_before_only(
     assert row.after is None
 
 
-async def test_evaluation_approve_is_audited_with_status(
+async def test_evaluation_close_and_reopen_are_audited_with_status(
     auth_db_client: AsyncClient, db_session: AsyncSession, mutator_role: Role
 ) -> None:
-    caller = await _caller(db_session, mutator_role, email="approve@example.com")
-    evaluation = await _an_evaluation(db_session, status=EvaluationStatus.UNDER_REVIEW)
-
-    response = await auth_db_client.post(f"/api/v1/evaluations/{evaluation.id}/approve", headers=_auth(_token(caller)))
-
-    assert response.status_code == status.HTTP_200_OK
-    row = await _audit_row(db_session, AuditAction.EVALUATION_APPROVE)
-    assert row.before == {"status": str(EvaluationStatus.UNDER_REVIEW)}
-    assert row.after == {"status": str(EvaluationStatus.APPROVED)}
-
-
-async def test_evaluation_reject_is_audited_with_reason(
-    auth_db_client: AsyncClient, db_session: AsyncSession, mutator_role: Role
-) -> None:
-    caller = await _caller(db_session, mutator_role, email="reject@example.com")
-    evaluation = await _an_evaluation(db_session, status=EvaluationStatus.UNDER_REVIEW)
-
-    response = await auth_db_client.post(
-        f"/api/v1/evaluations/{evaluation.id}/reject",
-        json={"rejection_reason": "Out of scope"},
-        headers=_auth(_token(caller)),
+    caller = await _caller(db_session, mutator_role, email="close@example.com")
+    evaluation = await _an_evaluation(
+        db_session, group_status=PublicationStatus.PUBLISHED, status=EvaluationStatus.PUBLISHED
     )
 
-    assert response.status_code == status.HTTP_200_OK
-    row = await _audit_row(db_session, AuditAction.EVALUATION_REJECT)
-    assert row.before == {"status": str(EvaluationStatus.UNDER_REVIEW)}
-    assert row.after is not None
-    assert row.after["status"] == str(EvaluationStatus.REJECTED)
-    assert row.after["rejection_reason"] == "Out of scope"
+    closed = await auth_db_client.post(f"/api/v1/evaluations/{evaluation.id}/close", headers=_auth(_token(caller)))
+    reopened = await auth_db_client.post(f"/api/v1/evaluations/{evaluation.id}/reopen", headers=_auth(_token(caller)))
+
+    assert closed.status_code == reopened.status_code == status.HTTP_200_OK
+    close_row = await _audit_row(db_session, AuditAction.EVALUATION_CLOSE)
+    assert close_row.before == {"status": str(EvaluationStatus.PUBLISHED)}
+    assert close_row.after == {"status": str(EvaluationStatus.COMPLETED)}
+    reopen_row = await _audit_row(db_session, AuditAction.EVALUATION_REOPEN)
+    assert reopen_row.before == {"status": str(EvaluationStatus.COMPLETED)}
+    assert reopen_row.after == {"status": str(EvaluationStatus.PUBLISHED)}
 
 
 async def test_failed_transition_writes_no_audit_row(
     auth_db_client: AsyncClient, db_session: AsyncSession, mutator_role: Role
 ) -> None:
     # record_audit rides the handler's transaction and sits AFTER the service call, so a
-    # rejected transition (approve on a DRAFT evaluation → 409) must leave no phantom row.
+    # refused transition (close in an `approved` group → 409) must leave no phantom row.
     caller = await _caller(db_session, mutator_role, email="bad-transition@example.com")
-    evaluation = await _an_evaluation(db_session, status=EvaluationStatus.DRAFT)
+    evaluation = await _an_evaluation(db_session, status=EvaluationStatus.APPROVED)
 
-    response = await auth_db_client.post(f"/api/v1/evaluations/{evaluation.id}/approve", headers=_auth(_token(caller)))
+    response = await auth_db_client.post(f"/api/v1/evaluations/{evaluation.id}/close", headers=_auth(_token(caller)))
 
     assert response.status_code == status.HTTP_409_CONFLICT
     db_session.expire_all()
     result = await db_session.execute(
-        select(func.count()).select_from(AuditLog).where(col(AuditLog.action) == AuditAction.EVALUATION_APPROVE.value)
+        select(func.count()).select_from(AuditLog).where(col(AuditLog.action) == AuditAction.EVALUATION_CLOSE.value)
     )
     assert result.scalar_one() == 0
 

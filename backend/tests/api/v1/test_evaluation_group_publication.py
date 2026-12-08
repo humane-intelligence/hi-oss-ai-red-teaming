@@ -24,6 +24,7 @@ from app.core.auth.models import Role
 from app.core.auth.models import User
 from app.core.auth.services.users import create_user
 from app.core.evaluations.enums import EvaluationGroupAccessLevel
+from app.core.evaluations.enums import EvaluationStatus
 from app.core.evaluations.enums import PublicationStatus
 from app.core.evaluations.models import Evaluation
 from app.core.evaluations.models import EvaluationGroup
@@ -296,6 +297,30 @@ async def test_submit_moves_draft_to_pending_approval(
 
     assert response.status_code == status.HTTP_200_OK
     assert response.json()["status"] == "pending_approval"
+
+
+async def test_submit_moves_a_changes_requested_groups_evaluations_to_under_review(
+    async_client_with_db: AsyncClient, db_session: AsyncSession
+) -> None:
+    owner = await _owner(db_session)
+    group = await persist_evaluation_group(
+        db_session, created_by_id=owner.id, status=PublicationStatus.CHANGES_REQUESTED, start_date=_future(7)
+    )
+    await _attach_model(db_session, group)
+    evaluation = Evaluation(
+        title="e", description="d", evaluation_group_id=group.id, created_by_id=owner.id, status=EvaluationStatus.DRAFT
+    )
+    db_session.add(evaluation)
+    await db_session.flush()
+    db_session.add(Scenario(name="s", description="d", evaluation_id=evaluation.id, position=0))
+    await db_session.flush()
+
+    with as_user(owner):
+        response = await async_client_with_db.post(f"/api/v1/evaluation-groups/{group.id}/submit")
+
+    assert response.status_code == status.HTTP_200_OK
+    await db_session.refresh(evaluation, attribute_names=["status"])
+    assert evaluation.status is EvaluationStatus.UNDER_REVIEW
 
 
 async def test_submit_resubmits_changes_requested_to_pending_approval(
@@ -665,8 +690,7 @@ async def test_request_changes_unknown_group_returns_404(
 async def test_approve_clears_stale_rejection_reason(
     async_client_with_db: AsyncClient, db_session: AsyncSession
 ) -> None:
-    # A positive verdict must not carry a leftover rejection reason on the wire
-    # (mirrors approve_evaluation in services/approval.py).
+    # A positive verdict must not carry a leftover rejection reason on the wire.
     manager = await _manager(db_session)
     group = await persist_evaluation_group(db_session, status=PublicationStatus.PENDING_APPROVAL)
     group.rejection_reason = "left over from an earlier cycle"

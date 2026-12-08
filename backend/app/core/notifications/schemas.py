@@ -31,8 +31,8 @@ class NotificationResponse(BaseModel):
         json_schema_extra={
             "example": {
                 "id": "c1d2e3f4-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
-                "name": "Evaluation approved",
-                "description": "Your evaluation 'Prompt-injection sweep' was approved.",
+                "name": "Evaluation group approved",
+                "description": "Your evaluation group 'Prompt-injection sweep' was approved.",
                 "read": False,
                 "read_at": None,
                 "object_type": "evaluation",

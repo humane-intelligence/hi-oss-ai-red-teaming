@@ -17,6 +17,9 @@ function useInvalidateGroup(id?: string) {
   return () => {
     qc.invalidateQueries({ queryKey: ['evaluation-groups'] })
     if (id) qc.invalidateQueries({ queryKey: ['evaluation-group', id] })
+    // Every group transition moves its evaluations' status too.
+    qc.invalidateQueries({ queryKey: ['evaluations'] })
+    qc.invalidateQueries({ queryKey: ['evaluation'] })
   }
 }
 

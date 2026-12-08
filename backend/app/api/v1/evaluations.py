@@ -44,13 +44,10 @@ from app.core.evaluations.schemas import EvaluationCreate
 from app.core.evaluations.schemas import EvaluationLabelCategoryCreate
 from app.core.evaluations.schemas import EvaluationLabelCategoryResponse
 from app.core.evaluations.schemas import EvaluationLabelCategoryUpdate
-from app.core.evaluations.schemas import EvaluationRejectRequest
 from app.core.evaluations.schemas import EvaluationResponse
 from app.core.evaluations.schemas import EvaluationTagKeyCreate
 from app.core.evaluations.schemas import EvaluationTagKeyResponse
 from app.core.evaluations.schemas import EvaluationUpdate
-from app.core.evaluations.services.approval import approve_evaluation
-from app.core.evaluations.services.approval import reject_evaluation
 from app.core.evaluations.services.assignments import assign_model
 from app.core.evaluations.services.assignments import get_assignment
 from app.core.evaluations.services.assignments import get_restorable_assignment
@@ -58,6 +55,8 @@ from app.core.evaluations.services.assignments import list_evaluation_models
 from app.core.evaluations.services.assignments import restore_assignment
 from app.core.evaluations.services.assignments import soft_delete_assignment
 from app.core.evaluations.services.assignments import update_assignment
+from app.core.evaluations.services.closing import close_evaluation
+from app.core.evaluations.services.closing import reopen_evaluation
 from app.core.evaluations.services.evaluations import authorize_evaluation_mutation
 from app.core.evaluations.services.evaluations import create_evaluation
 from app.core.evaluations.services.evaluations import duplicate_evaluation
@@ -96,7 +95,7 @@ _MODEL_NOT_FOUND = problem_response("Evaluation or model does not exist.")
 _ASSIGNMENT_NOT_FOUND = problem_response("Evaluation or assignment does not exist.")
 _CONFLICT = problem_response("Model is already assigned to this evaluation.")
 _MODEL_NOT_ALLOWED = problem_response("Model is not in the evaluation group's allowed-model subset.")
-_INVALID_STATE = problem_response("Evaluation is not awaiting review.")
+_INVALID_STATE = problem_response("Evaluation or its group is not in a state that allows this move.")
 _GROUP_NOT_ACCEPTING = problem_response("Evaluation group is not approved or published.")
 _UNKNOWN_LICENSE = problem_response("The data_license_id does not reference a live licence.")
 _EVALUATION_NOT_RESTORABLE = problem_response(
@@ -212,8 +211,8 @@ async def list_evaluations_endpoint(
         "Create a new evaluation under a group the caller may write — an in-group role granting "
         "`evaluations:create` (the creator holds `owner` by default), or any group with `evaluation_groups:manage`. "
         "The group must be `approved` or `published`; any other lifecycle state rejects the create with a 409. "
-        "The evaluation always starts in `new` — lifecycle transitions are made through dedicated endpoints, so "
-        "`status` is not part of this payload."
+        "The evaluation takes its group's stage (`approved` or `published`) and follows the group from then on, "
+        "so `status` is not part of this payload."
     ),
     responses=COMMON_ERROR_RESPONSES
     | {
@@ -283,7 +282,7 @@ async def create_evaluation_endpoint(
     status_code=status.HTTP_201_CREATED,
     summary="Duplicate evaluation",
     description=(
-        "Copy an evaluation into a new one in the same group, owned by the caller, starting in `new`. With "
+        "Copy an evaluation into a new one in the same group, owned by the caller, at the group's stage. With "
         "`include_children=true` its model assignments, scenarios, and tasks are cloned too (runtime data — "
         "conversations, flags, reviews — and API keys are never copied); the default clones the evaluation only. "
         "The admin tag schema (both tag flags and the allowed keys) always travels with the copy, "
@@ -312,7 +311,7 @@ async def duplicate_evaluation_endpoint(
         Query(description="Also deep-copy model assignments, scenarios and tasks (the tag schema copies either way)."),
     ] = False,
 ) -> EvaluationResponse:
-    """Duplicate an evaluation into the same group as a new `new` evaluation.
+    """Duplicate an evaluation into the same group.
 
     Copies the evaluation into a fresh row owned by the caller; with
     `include_children` it also clones the model-assignments/scenarios/tasks.
@@ -1280,11 +1279,14 @@ async def restore_assignment_endpoint(
 
 
 @router.post(
-    "/{evaluation_id}/approve",
+    "/{evaluation_id}/close",
     response_model=EvaluationResponse,
     status_code=status.HTTP_200_OK,
-    summary="Approve evaluation",
-    description="Approve an evaluation awaiting review. Admin-only.",
+    summary="Close evaluation",
+    description=(
+        "End one evaluation of a published group early (`published` → `completed`). "
+        "Requires write access to the group (its owner, or `evaluation_groups:manage`)."
+    ),
     responses=COMMON_ERROR_RESPONSES
     | {
         status.HTTP_401_UNAUTHORIZED: _UNAUTHORIZED,
@@ -1294,29 +1296,35 @@ async def restore_assignment_endpoint(
     },
 )
 @transactional
-async def approve_evaluation_endpoint(
+async def close_evaluation_endpoint(
     evaluation_id: UUID,
-    caller: Annotated[SessionUser, Depends(require_permission(Permission.EVALUATIONS_APPROVE))],
+    caller: Annotated[SessionUser, Depends(require_permission(Permission.EVALUATIONS_UPDATE))],
     db: DbSession,
 ) -> EvaluationResponse:
-    """Approve an evaluation awaiting review.
+    """Close an evaluation.
 
-    Moves an `under_review` evaluation to `approved` and clears any prior
-    rejection reason.
+    Moves a `published` evaluation to `completed` while the rest of its group runs on;
+    finishing the group completes every evaluation anyway.
 
     ### Errors
 
     * **401 Unauthorized** — bearer token missing/invalid.
-    * **403 Forbidden** — caller lacks the `evaluations:approve` permission.
-    * **404 Not Found** — the evaluation does not exist.
-    * **409 Conflict** — the evaluation is not awaiting review.
+    * **403 Forbidden** — caller lacks `evaluations:update`, or can see the evaluation
+      but lacks write access to the parent group.
+    * **404 Not Found** — no such evaluation, or its group is not visible to the caller.
+    * **409 Conflict** — the group or the evaluation is not `published`.
     """
-    evaluation, previous_status = await approve_evaluation(db, evaluation_id, caller_id=caller.id)
+    evaluation, previous_status = await close_evaluation(
+        db,
+        evaluation_id,
+        caller_id=caller.id,
+        can_manage=Permission.EVALUATION_GROUPS_MANAGE in caller.permissions,
+    )
     await record_audit(
         db,
         actor_id=caller.id,
         actor_email=caller.email,
-        action=AuditAction.EVALUATION_APPROVE,
+        action=AuditAction.EVALUATION_CLOSE,
         object_type="evaluation",
         object_id=evaluation_id,
         before={"status": str(previous_status)},
@@ -1328,11 +1336,14 @@ async def approve_evaluation_endpoint(
 
 
 @router.post(
-    "/{evaluation_id}/reject",
+    "/{evaluation_id}/reopen",
     response_model=EvaluationResponse,
     status_code=status.HTTP_200_OK,
-    summary="Reject evaluation",
-    description="Reject an evaluation awaiting review, recording the reason. Admin-only.",
+    summary="Reopen evaluation",
+    description=(
+        "Undo a close (`completed` → `published`) while the group is still published. "
+        "Requires write access to the group (its owner, or `evaluation_groups:manage`)."
+    ),
     responses=COMMON_ERROR_RESPONSES
     | {
         status.HTTP_401_UNAUTHORIZED: _UNAUTHORIZED,
@@ -1342,35 +1353,39 @@ async def approve_evaluation_endpoint(
     },
 )
 @transactional
-async def reject_evaluation_endpoint(
+async def reopen_evaluation_endpoint(
     evaluation_id: UUID,
-    payload: EvaluationRejectRequest,
-    caller: Annotated[SessionUser, Depends(require_permission(Permission.EVALUATIONS_APPROVE))],
+    caller: Annotated[SessionUser, Depends(require_permission(Permission.EVALUATIONS_UPDATE))],
     db: DbSession,
 ) -> EvaluationResponse:
-    """Reject an evaluation awaiting review.
+    """Reopen an evaluation.
 
-    Moves an `under_review` evaluation to `rejected` and stores the reason.
+    Moves a closed (`completed`) evaluation back to `published`. Refused once the group
+    itself has finished.
 
     ### Errors
 
     * **401 Unauthorized** — bearer token missing/invalid.
-    * **403 Forbidden** — caller lacks the `evaluations:approve` permission.
-    * **404 Not Found** — the evaluation does not exist.
-    * **409 Conflict** — the evaluation is not awaiting review.
+    * **403 Forbidden** — caller lacks `evaluations:update`, or can see the evaluation
+      but lacks write access to the parent group.
+    * **404 Not Found** — no such evaluation, or its group is not visible to the caller.
+    * **409 Conflict** — the group is not `published`, or the evaluation is not `completed`.
     """
-    evaluation, previous_status = await reject_evaluation(
-        db, evaluation_id, caller_id=caller.id, rejection_reason=payload.rejection_reason
+    evaluation, previous_status = await reopen_evaluation(
+        db,
+        evaluation_id,
+        caller_id=caller.id,
+        can_manage=Permission.EVALUATION_GROUPS_MANAGE in caller.permissions,
     )
     await record_audit(
         db,
         actor_id=caller.id,
         actor_email=caller.email,
-        action=AuditAction.EVALUATION_REJECT,
+        action=AuditAction.EVALUATION_REOPEN,
         object_type="evaluation",
         object_id=evaluation_id,
         before={"status": str(previous_status)},
-        after={"status": str(evaluation.status), "rejection_reason": payload.rejection_reason},
+        after={"status": str(evaluation.status)},
     )
     return EvaluationResponse.from_model(
         evaluation, effective_license=await resolve_effective_license(db, evaluation.id)
