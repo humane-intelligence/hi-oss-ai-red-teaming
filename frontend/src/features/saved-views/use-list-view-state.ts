@@ -1,5 +1,6 @@
-import { useCallback, useState } from 'react'
-import type { SavedViewState } from '@/lib/api/types'
+import { useCallback, useEffect, useState } from 'react'
+import { useAuth } from '@/lib/auth/auth-context'
+import type { SavedViewResource, SavedViewState } from '@/lib/api/types'
 
 // Compares with === — assumes primitive filter values (every list's
 // defaultFilters holds only strings/booleans). An object/array value would never
@@ -16,6 +17,8 @@ function sameFilters(a: Record<string, unknown>, b: Record<string, unknown>): bo
 //
 // A named saved view serializes/restores everything EXCEPT the offset — a preset
 // is a filter/sort/columns choice, not a page position, so `apply()` resets it.
+// The same serialized state is remembered per user and list in localStorage, so
+// leaving a list and coming back keeps the choices.
 export type ListViewState<F extends Record<string, unknown>> = {
   search: string
   searchDraft: string
@@ -42,22 +45,57 @@ const NONE_HIDDEN: string[] = []
 const sameColumns = (a: string[], b: string[]) =>
   a.length === b.length && a.every((id) => b.includes(id))
 
+// Storage can be unavailable (private mode, quota) or hold a value from an older build — either
+// way the list just starts from its defaults.
+function readStored(key: string | null): SavedViewState | null {
+  if (!key) return null
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as SavedViewState)
+      : null
+  } catch {
+    return null
+  }
+}
+
+function writeStored(key: string, state: SavedViewState | null) {
+  try {
+    if (state) localStorage.setItem(key, JSON.stringify(state))
+    else localStorage.removeItem(key)
+  } catch {
+    // Not remembering a list's state is harmless.
+  }
+}
+
 // `defaultFilters` and `defaultHiddenColumns` MUST be stable references (declare them at module
 // scope) — they seed the state and are the fallback for apply()/reset().
 export function useListViewState<F extends Record<string, unknown>>({
+  resource,
   defaultFilters,
   defaultOrderBy,
   defaultHiddenColumns = NONE_HIDDEN,
 }: {
+  resource: SavedViewResource
   defaultFilters: F
   defaultOrderBy?: string
   defaultHiddenColumns?: string[]
 }): ListViewState<F> {
-  const [search, setSearch] = useState('')
-  const [searchDraft, setSearchDraft] = useState('')
-  const [filters, setFilters] = useState<F>(defaultFilters)
-  const [orderBy, setOrderByValue] = useState<string | undefined>(defaultOrderBy)
-  const [hiddenColumns, setHiddenColumns] = useState<string[]>(defaultHiddenColumns)
+  const { user } = useAuth()
+  const storageKey = user ? `red.list-view.${user.id}.${resource}` : null
+  // Read during the first render, not in an effect, so the first fetch already uses it.
+  const [stored] = useState(() => readStored(storageKey))
+  const [search, setSearch] = useState(stored?.search ?? '')
+  const [searchDraft, setSearchDraft] = useState(stored?.search ?? '')
+  const [filters, setFilters] = useState<F>(() =>
+    stored ? ({ ...defaultFilters, ...(stored.filters as Partial<F>) } as F) : defaultFilters,
+  )
+  const [orderBy, setOrderByValue] = useState<string | undefined>(
+    stored?.order_by ?? defaultOrderBy,
+  )
+  const [hiddenColumns, setHiddenColumns] = useState<string[]>(
+    stored?.hidden_columns ?? defaultHiddenColumns,
+  )
   const [offset, setOffset] = useState(0)
 
   const commitSearch = useCallback(() => {
@@ -116,6 +154,11 @@ export function useListViewState<F extends Record<string, unknown>>({
     orderBy !== defaultOrderBy ||
     !sameColumns(hiddenColumns, defaultHiddenColumns) ||
     !sameFilters(filters, defaultFilters)
+
+  // A list back at its defaults stores nothing, so a later change to those defaults still reaches it.
+  useEffect(() => {
+    if (storageKey) writeStored(storageKey, isDirty ? serialize() : null)
+  }, [storageKey, isDirty, serialize])
 
   return {
     search,

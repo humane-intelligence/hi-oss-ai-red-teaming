@@ -50,6 +50,7 @@ export function OrganizationsListPage() {
   const navigate = useNavigate()
   const { has } = usePermissions()
   const view = useListViewState<OrgFilters>({
+    resource: 'organizations',
     defaultFilters: DEFAULT_FILTERS,
     defaultOrderBy: DEFAULT_ORDER_BY,
   })

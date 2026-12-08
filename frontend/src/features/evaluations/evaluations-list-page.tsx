@@ -50,6 +50,7 @@ export function EvaluationsContent() {
   const { has } = usePermissions()
   const { resolve: groupName, isPending: groupsPending } = useGroupLookup()
   const view = useListViewState<EvaluationFilters>({
+    resource: 'evaluations',
     defaultFilters: DEFAULT_FILTERS,
     defaultOrderBy: '-created_at',
   })

@@ -161,6 +161,7 @@ const columns: Column<AuditLogResponse>[] = [
 
 export function AuditLogsListPage() {
   const view = useListViewState<AuditLogFilters>({
+    resource: 'audit-logs',
     defaultFilters: DEFAULT_FILTERS,
     defaultOrderBy: '-created_at',
   })

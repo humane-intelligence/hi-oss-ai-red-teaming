@@ -30,6 +30,7 @@ export function ReviewsListPage() {
   const navigate = useNavigate()
   const [verdictReview, setVerdictReview] = useState<ReviewResponse | null>(null)
   const view = useListViewState<ReviewFilters>({
+    resource: 'reviews',
     defaultFilters: DEFAULT_FILTERS,
     defaultOrderBy: DEFAULT_ORDER_BY,
   })

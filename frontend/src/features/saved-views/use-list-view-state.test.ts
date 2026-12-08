@@ -1,13 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
+import { authWrapper, AUTH_USER_ID } from '@/lib/auth/auth.testutils'
 import { useListViewState } from './use-list-view-state'
 
 type Filters = { status: string; role: string }
 const DEFAULT_FILTERS: Filters = { status: '', role: '' }
 
-function setup() {
-  return renderHook(() =>
-    useListViewState<Filters>({ defaultFilters: DEFAULT_FILTERS, defaultOrderBy: '-created_at' }),
+const STORAGE_KEY = `red.list-view.${AUTH_USER_ID}.evaluations`
+
+function setup(wrapper = authWrapper([])) {
+  return renderHook(
+    () =>
+      useListViewState<Filters>({
+        resource: 'evaluations',
+        defaultFilters: DEFAULT_FILTERS,
+        defaultOrderBy: '-created_at',
+      }),
+    { wrapper },
   )
 }
 
@@ -137,11 +146,14 @@ describe('useListViewState', () => {
 
   it('starts with and resets to the default hidden columns, and is not dirty there', () => {
     const DEFAULT_HIDDEN = ['organization']
-    const { result } = renderHook(() =>
-      useListViewState<Filters>({
-        defaultFilters: DEFAULT_FILTERS,
-        defaultHiddenColumns: DEFAULT_HIDDEN,
-      }),
+    const { result } = renderHook(
+      () =>
+        useListViewState<Filters>({
+          resource: 'evaluations',
+          defaultFilters: DEFAULT_FILTERS,
+          defaultHiddenColumns: DEFAULT_HIDDEN,
+        }),
+      { wrapper: authWrapper([]) },
     )
     expect(result.current.hiddenColumns).toEqual(['organization'])
     expect(result.current.isDirty).toBe(false)
@@ -150,5 +162,49 @@ describe('useListViewState', () => {
     expect(result.current.isDirty).toBe(true)
     act(() => result.current.reset())
     expect(result.current.hiddenColumns).toEqual(['organization'])
+  })
+
+  it('remembers the choices after the list unmounts, without the offset', () => {
+    const first = setup()
+    act(() => first.result.current.setHiddenColumns(['created_at']))
+    act(() => first.result.current.setFilter('status', 'draft'))
+    act(() => first.result.current.setOffset(40))
+    first.unmount()
+
+    const { result } = setup()
+    expect(result.current.hiddenColumns).toEqual(['created_at'])
+    expect(result.current.filters).toEqual({ status: 'draft', role: '' })
+    expect(result.current.orderBy).toBe('-created_at')
+    expect(result.current.offset).toBe(0)
+  })
+
+  it('keeps each user and each list apart', () => {
+    const first = setup()
+    act(() => first.result.current.setHiddenColumns(['created_at']))
+    first.unmount()
+
+    const otherUser = setup(authWrapper([], [], null, { user: { id: 'someone-else' } }))
+    expect(otherUser.result.current.hiddenColumns).toEqual([])
+
+    const otherList = renderHook(
+      () => useListViewState<Filters>({ resource: 'users', defaultFilters: DEFAULT_FILTERS }),
+      { wrapper: authWrapper([]) },
+    )
+    expect(otherList.result.current.hiddenColumns).toEqual([])
+  })
+
+  it('forgets the stored state once the list is back at its defaults', () => {
+    const { result } = setup()
+    act(() => result.current.setFilter('status', 'draft'))
+    expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull()
+    act(() => result.current.reset())
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+  })
+
+  it('starts from the defaults when the stored value is unreadable', () => {
+    localStorage.setItem(STORAGE_KEY, '{not json')
+    expect(setup().result.current.filters).toEqual(DEFAULT_FILTERS)
+    localStorage.setItem(STORAGE_KEY, '["a"]')
+    expect(setup().result.current.hiddenColumns).toEqual([])
   })
 })
