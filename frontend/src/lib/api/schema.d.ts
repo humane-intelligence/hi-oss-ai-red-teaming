@@ -422,7 +422,7 @@ export interface paths {
         put?: never;
         /**
          * Issue invitations
-         * @description Issue up to 100 platform invitations in one request — the only invite path, a single invitee is a one-row request. Creates each target `User` (status=`invited`) if it does not exist; on re-issue for an already-invited user, revokes pending tokens and emits a fresh one. Always returns 200 OK when the envelope is well-formed — per-row failures (`409` for users in incompatible states, `400` for unknown roles, `403` for roles the caller may not grant) land inside `results[].error`. `dry_run=true` previews the full processing path and rolls back instead of committing — no emails are sent.
+         * @description Issue up to 100 platform invitations in one request — the only invite path, a single invitee is a one-row request. Creates each target `User` (status=`invited`) if it does not exist; on re-issue for an already-invited user, revokes pending tokens and emits a fresh one. Always returns 200 OK when the envelope is well-formed — per-row failures (`409` for users in incompatible states, `400` for unknown roles, `403` for roles the caller may not grant or an `organization_id` without `organizations:manage_members`, `404` for an unknown organization) land inside `results[].error`. `dry_run=true` previews the full processing path and rolls back instead of committing — no emails are sent.
          */
         post: operations["bulk_create_invitations_endpoint_api_v1_auth_invitations_bulk_post"];
         delete?: never;
@@ -726,9 +726,29 @@ export interface paths {
         put?: never;
         /**
          * Create organization
-         * @description Create a new organization. `name` must be unique among live rows.
+         * @description Create a new organization. `name` and `slug` must be unique among live rows; a logo key must name a live public image the caller uploaded (`POST /api/v1/images`).
          */
         post: operations["create_organization_endpoint_api_v1_organizations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/branding/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an organization's sign-in branding
+         * @description Unauthenticated: the name and logo the sign-in page at `/o/<slug>` shows. Only organizations an admin gave a slug are reachable, and only their name and logo are disclosed.
+         */
+        get: operations["get_organization_branding_endpoint_api_v1_organizations_branding__slug__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -758,7 +778,7 @@ export interface paths {
         head?: never;
         /**
          * Update organization
-         * @description Partially update an organization. Omitted fields are left unchanged.
+         * @description Partially update an organization. Omitted fields are left unchanged; an explicit null clears `description`, `slug` or a logo key. A new logo key must name a live public image the caller uploaded.
          */
         patch: operations["update_organization_endpoint_api_v1_organizations__organization_id__patch"];
         trace?: never;
@@ -7660,6 +7680,12 @@ export interface components {
              *     ]
              */
             role_ids: string[];
+            /**
+             * Organization Id
+             * @description Organization to put the invited user in (needs `organizations:manage_members`); moves an already-invited user out of any prior organization. Omit to leave membership unchanged.
+             * @example 7c9e6679-7425-40de-944b-e07fc1f90ae7
+             */
+            organization_id?: string | null;
         };
         /**
          * InvitationPreview
@@ -7966,8 +7992,8 @@ export interface components {
              * @example false
              */
             has_password: boolean;
-            /** @description Organization the caller belongs to, resolved live from the database. Null when orgless or when the organization has been deleted. */
-            organization?: components["schemas"]["OrganizationBase"] | null;
+            /** @description Organization the caller belongs to, with its logo, resolved live from the database. Null when orgless or when the organization has been deleted. */
+            organization?: components["schemas"]["OrganizationWithLogo"] | null;
             /**
              * Roles
              * @description Roles currently held by the caller (identity + label), resolved live from the database.
@@ -8920,6 +8946,32 @@ export interface components {
             name: string;
         };
         /**
+         * OrganizationBrandingResponse
+         * @description What the sign-in page at `/o/<slug>` shows, readable without a session.
+         * @example {
+         *       "logo_light_key": "2026/12/21/3f2a00000000400080000000000000a1.png",
+         *       "name": "Acme Corp"
+         *     }
+         */
+        OrganizationBrandingResponse: {
+            /**
+             * Name
+             * @description Organization name.
+             * @example Acme Corp
+             */
+            name: string;
+            /**
+             * Logo Light Key
+             * @description Image key of the light-theme logo (`GET /api/v1/images/{key}`); null when unset. A client shows the other theme's logo when only one is set.
+             */
+            logo_light_key: string | null;
+            /**
+             * Logo Dark Key
+             * @description Image key of the dark-theme logo; null when unset.
+             */
+            logo_dark_key: string | null;
+        };
+        /**
          * OrganizationCreate
          * @description Payload accepted by `POST /v1/organizations`.
          * @example {
@@ -8940,6 +8992,22 @@ export interface components {
              * @example Acme's red-teaming tenant.
              */
             description?: string | null;
+            /**
+             * Slug
+             * @description Sign-in link name (`/o/<slug>`): lowercase letters, digits and single hyphens, 3-63 characters, unique among live organizations.
+             * @example acme
+             */
+            slug?: string | null;
+            /**
+             * Logo Light Key
+             * @description Image key (from `POST /api/v1/images`, public, uploaded by the caller) of the organization's light-theme logo.
+             */
+            logo_light_key?: string | null;
+            /**
+             * Logo Dark Key
+             * @description Image key of the organization's dark-theme logo, same rules as `logo_light_key`.
+             */
+            logo_dark_key?: string | null;
         };
         /**
          * OrganizationMemberAdd
@@ -8963,7 +9031,9 @@ export interface components {
          *       "created_at": "2026-01-01T12:00:00Z",
          *       "description": "Acme's red-teaming tenant.",
          *       "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+         *       "logo_light_key": "2026/12/21/3f2a00000000400080000000000000a1.png",
          *       "name": "Acme Corp",
+         *       "slug": "acme",
          *       "updated_at": "2026-01-02T09:30:00Z"
          *     }
          */
@@ -8985,6 +9055,21 @@ export interface components {
              * @description Free-text description, if any.
              */
             description?: string | null;
+            /**
+             * Slug
+             * @description Sign-in link name (`/o/<slug>`); null when unset.
+             */
+            slug?: string | null;
+            /**
+             * Logo Light Key
+             * @description Image key of the light-theme logo (`GET /api/v1/images/{key}`); null when unset.
+             */
+            logo_light_key?: string | null;
+            /**
+             * Logo Dark Key
+             * @description Image key of the dark-theme logo; null when unset.
+             */
+            logo_dark_key?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -9030,6 +9115,54 @@ export interface components {
              * @example Updated.
              */
             description?: string | null;
+            /**
+             * Slug
+             * @description Sign-in link name (`/o/<slug>`): lowercase letters, digits and single hyphens, 3-63 characters, unique among live organizations. Explicit null clears it.
+             * @example acme
+             */
+            slug?: string | null;
+            /**
+             * Logo Light Key
+             * @description Image key (from `POST /api/v1/images`, public, uploaded by the caller) of the organization's light-theme logo. Explicit null removes it.
+             */
+            logo_light_key?: string | null;
+            /**
+             * Logo Dark Key
+             * @description Image key of the organization's dark-theme logo, same rules as `logo_light_key`. Explicit null removes it.
+             */
+            logo_dark_key?: string | null;
+        };
+        /**
+         * OrganizationWithLogo
+         * @description `OrganizationBase` plus its logo — what a signed-in client needs to brand its own organization.
+         * @example {
+         *       "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+         *       "name": "Acme Corp"
+         *     }
+         */
+        OrganizationWithLogo: {
+            /**
+             * Id
+             * Format: uuid
+             * @description Server-assigned organization identifier.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Organization name.
+             * @example Acme Corp
+             */
+            name: string;
+            /**
+             * Logo Light Key
+             * @description Image key of the light-theme logo (`GET /api/v1/images/{key}`); null when unset.
+             */
+            logo_light_key?: string | null;
+            /**
+             * Logo Dark Key
+             * @description Image key of the dark-theme logo; null when unset.
+             */
+            logo_dark_key?: string | null;
         };
         /** Page[AiModelResponse] */
         Page_AiModelResponse_: {
@@ -15120,6 +15253,16 @@ export interface operations {
                     "application/json": components["schemas"]["OrganizationResponse"];
                 };
             };
+            /** @description A logo key does not name a live public image the caller uploaded. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Missing or invalid bearer token. */
             401: {
                 headers: {
@@ -15140,8 +15283,60 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description An organization with this name already exists. */
+            /** @description An organization with this name or slug already exists. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request failed validation. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unexpected server error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_organization_branding_endpoint_api_v1_organizations_branding__slug__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationBrandingResponse"];
+                };
+            };
+            /** @description No live organization uses this slug. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15348,6 +15543,16 @@ export interface operations {
                     "application/json": components["schemas"]["OrganizationResponse"];
                 };
             };
+            /** @description A logo key does not name a live public image the caller uploaded. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Missing or invalid bearer token. */
             401: {
                 headers: {
@@ -15378,7 +15583,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description An organization with this name already exists. */
+            /** @description An organization with this name or slug already exists. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15460,7 +15665,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description An organization with this name already exists. */
+            /** @description An organization with this name or slug already exists. */
             409: {
                 headers: {
                     [name: string]: unknown;

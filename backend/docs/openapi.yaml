@@ -1366,9 +1366,9 @@ paths:
       description: Issue up to 100 platform invitations in one request — the only invite path, a single invitee is a one-row
         request. Creates each target `User` (status=`invited`) if it does not exist; on re-issue for an already-invited user,
         revokes pending tokens and emits a fresh one. Always returns 200 OK when the envelope is well-formed — per-row failures
-        (`409` for users in incompatible states, `400` for unknown roles, `403` for roles the caller may not grant) land inside
-        `results[].error`. `dry_run=true` previews the full processing path and rolls back instead of committing — no emails
-        are sent.
+        (`409` for users in incompatible states, `400` for unknown roles, `403` for roles the caller may not grant or an `organization_id`
+        without `organizations:manage_members`, `404` for an unknown organization) land inside `results[].error`. `dry_run=true`
+        previews the full processing path and rolls back instead of committing — no emails are sent.
       operationId: bulk_create_invitations_endpoint_api_v1_auth_invitations_bulk_post
       requestBody:
         content:
@@ -21937,6 +21937,16 @@ components:
           description: Roles to assign to the invited user. At least one live role id is required.
           examples:
           - - a1b2c3d4-1111-2222-3333-444455556666
+        organization_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Organization Id
+          description: Organization to put the invited user in (needs `organizations:manage_members`); moves an already-invited
+            user out of any prior organization. Omit to leave membership unchanged.
+          examples:
+          - 7c9e6679-7425-40de-944b-e07fc1f90ae7
       type: object
       required:
       - email

@@ -791,6 +791,12 @@ class InvitationCreate(BaseModel):
         description="Roles to assign to the invited user. At least one live role id is required.",
         examples=[["a1b2c3d4-1111-2222-3333-444455556666"]],
     )
+    organization_id: UUID | None = Field(
+        default=None,
+        description="Organization to put the invited user in (needs `organizations:manage_members`); "
+        "moves an already-invited user out of any prior organization. Omit to leave membership unchanged.",
+        examples=["7c9e6679-7425-40de-944b-e07fc1f90ae7"],
+    )
 
 
 # Tighter than the platform-wide `BULK_MAX_ROWS`: every row mails a real person, so a

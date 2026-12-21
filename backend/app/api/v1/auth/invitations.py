@@ -15,6 +15,8 @@ from fastapi import Response
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.audit.enums import AuditAction
+from app.core.audit.service import record_audit
 from app.core.auth.dependencies import require_permission
 from app.core.auth.roles import Permission
 from app.core.auth.schemas import MAX_INVITE_ROWS
@@ -31,8 +33,11 @@ from app.core.bulk import BulkResponse
 from app.core.bulk import apply_bulk
 from app.core.dependencies import DbSession
 from app.core.dependencies import transactional
+from app.core.exceptions import ForbiddenError
 from app.core.openapi import COMMON_ERROR_RESPONSES
 from app.core.openapi import problem_response
+from app.core.organizations.services.organizations import assign_member
+from app.core.organizations.services.organizations import get_organization
 
 router = APIRouter(prefix="/invitations", tags=["invitations"])
 
@@ -57,7 +62,8 @@ _PASSWORD_POLICY = problem_response(
         "a single invitee is a one-row request. Creates each target `User` (status=`invited`) if it does "
         "not exist; on re-issue for an already-invited user, revokes pending tokens and emits a fresh one. "
         "Always returns 200 OK when the envelope is well-formed — per-row failures (`409` for users in "
-        "incompatible states, `400` for unknown roles, `403` for roles the caller may not grant) land "
+        "incompatible states, `400` for unknown roles, `403` for roles the caller may not grant or an "
+        "`organization_id` without `organizations:manage_members`, `404` for an unknown organization) land "
         "inside `results[].error`. `dry_run=true` previews the full processing path and rolls back "
         "instead of committing — no emails are sent."
     ),
@@ -90,6 +96,12 @@ async def bulk_create_invitations_endpoint(
     batch_key = uuid4()
 
     async def processor(session: AsyncSession, data: InvitationCreate) -> InvitationResponse:
+        organization = None
+        if data.organization_id is not None:
+            if Permission.ORGANIZATIONS_MANAGE_MEMBERS.value not in caller.permissions:
+                raise ForbiddenError("Putting invitees in an organization needs `organizations:manage_members`.")
+            # Locked like the members endpoint, so a concurrent delete can't leave the user on a tombstone.
+            organization = await get_organization(session, data.organization_id, for_update=True)
         result = await invite_to_platform(
             session,
             email=data.email,
@@ -98,6 +110,20 @@ async def bulk_create_invitations_endpoint(
             send_side_effects=not payload.dry_run,
             batch_key=batch_key,
         )
+        if organization is not None and result.user.organization_id != organization.id:
+            before_org = result.user.organization_id
+            await assign_member(session, organization, result.user)
+            await record_audit(
+                session,
+                actor_id=caller.id,
+                actor_email=caller.email,
+                action=AuditAction.ORGANIZATION_MEMBER_ADD,
+                object_type="user",
+                object_id=result.user.id,
+                before={"organization_id": str(before_org) if before_org else None},
+                after={"organization_id": str(organization.id)},
+                context={"organization_id": str(organization.id)},
+            )
         return InvitationResponse.from_invitation(result.invitation, result.user)
 
     return await apply_bulk(db, payload, processor)
