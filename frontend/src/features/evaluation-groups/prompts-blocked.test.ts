@@ -12,8 +12,8 @@ describe('promptsBlockedReason', () => {
     expect(promptsBlockedReason('draft', 'new', false)).toMatch(/not published yet/)
   })
 
-  it('lets nobody prompt in a finished group or a closed evaluation', () => {
-    expect(promptsBlockedReason('inactive', 'new', true)).toMatch(/finished/)
+  it('lets nobody prompt in a closed group or a closed evaluation', () => {
+    expect(promptsBlockedReason('inactive', 'new', true)).toMatch(/closed/)
     expect(promptsBlockedReason('published', 'rejected', true)).toMatch(/closed/)
     expect(promptsBlockedReason('published', 'completed', true)).toMatch(/closed/)
     expect(promptsBlockedReason('not_approved', 'rejected', true)).toMatch(/not approved/)

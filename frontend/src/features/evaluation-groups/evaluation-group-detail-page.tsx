@@ -181,7 +181,7 @@ export function EvaluationGroupDetailPage() {
                 />
                 <div className="flex flex-wrap items-center gap-3">
                   <GroupIdentityHeading groupId={group.id} />
-                  <PublicationStatusBadge status={group.status} />
+                  <PublicationStatusBadge status={group.status} startedAt={group.started_at} />
                   <Badge variant="outline">{sentenceCase(group.access_level)}</Badge>
                 </div>
                 <p className="text-muted-foreground font-mono text-xs">
@@ -403,7 +403,7 @@ export function EvaluationGroupDetailPage() {
                       <Field label="Analytics (while active)">
                         {METRICS_ACCESS_LABELS[group.metrics_access_during]}
                       </Field>
-                      <Field label="Analytics (after finish)">
+                      <Field label="Analytics (after close)">
                         {METRICS_ACCESS_LABELS[group.metrics_access_after]}
                       </Field>
                       <Field label="Created">{formatDateTime(group.created_at)}</Field>

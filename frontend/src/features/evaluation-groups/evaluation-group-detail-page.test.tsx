@@ -822,7 +822,7 @@ describe('EvaluationGroupDetailPage — analytics visibility details', () => {
 
     await waitFor(() => expect(screen.getByText('Analytics (while active)')).toBeInTheDocument())
     expect(screen.getByText('all members')).toBeInTheDocument()
-    expect(screen.getByText('Analytics (after finish)')).toBeInTheDocument()
+    expect(screen.getByText('Analytics (after close)')).toBeInTheDocument()
     expect(screen.getByText('everyone who can see the group')).toBeInTheDocument()
   })
 })

@@ -34,6 +34,11 @@ const PUBLICATION_STATUSES: PublicationStatus[] = [
   'inactive',
 ]
 
+const STATUS_FILTER_LABELS: Partial<Record<PublicationStatus, string>> = {
+  published: 'Published / In progress',
+  inactive: 'Completed',
+}
+
 const PAGE_SIZE = 20
 
 type GroupFilters = { status: PublicationStatus | ''; accessLevel: EvaluationGroupAccessLevel | '' }
@@ -69,7 +74,7 @@ function buildColumns(orgName: (id: string) => string): Column<EvaluationGroupRe
       id: 'status',
       label: 'Status',
       header: 'Status',
-      cell: (g) => <PublicationStatusBadge status={g.status} />,
+      cell: (g) => <PublicationStatusBadge status={g.status} startedAt={g.started_at} />,
     },
     {
       id: 'access',
@@ -181,7 +186,10 @@ function GroupsContent() {
           value={view.filters.status}
           onChange={(v) => view.setFilter('status', v as PublicationStatus | '')}
           allLabel="All statuses"
-          options={PUBLICATION_STATUSES.map((s) => ({ value: s, label: sentenceCase(s) }))}
+          options={PUBLICATION_STATUSES.map((s) => ({
+            value: s,
+            label: STATUS_FILTER_LABELS[s] ?? sentenceCase(s),
+          }))}
         />
         <FilterSelect
           label="Access"
