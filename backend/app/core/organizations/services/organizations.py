@@ -34,6 +34,7 @@ from app.core.organizations.models import Organization
 from app.core.pagination import paginate
 from app.core.restore import deleted_select
 from app.core.restore import restore_row
+from app.core.schemas import ProblemErrorItem
 
 
 class OrganizationUpdateChanges(BaseModel):
@@ -47,20 +48,58 @@ class OrganizationUpdateChanges(BaseModel):
 
     name: str | None = None
     description: str | None = None
+    slug: str | None = None
+    logo_light_key: str | None = None
+    logo_dark_key: str | None = None
 
 
-async def create_organization(session: AsyncSession, *, name: str, description: str | None = None) -> Organization:
+_UNIQUE_VIOLATION_SQLSTATE = "23505"
+_DUPLICATE_FIELD_BY_INDEX = {"ix_organizations_name": "name", "ix_organizations_slug": "slug"}
+
+
+def _unique_conflict(exc: IntegrityError) -> ConflictError:
+    """Name the column that collided, with a field-addressable `errors[]` entry for the form.
+
+    Same detection as `_duplicate_conflict` in `ai_gateway/services/ai_models.py` (the index name
+    sits on the asyncpg error chained as `exc.orig.__cause__`, trusted only for sqlstate 23505),
+    but no generic 409 fallback.
+
+    Raises:
+        IntegrityError: Re-raised when it isn't a known unique violation, so it can't pass as a 409.
+    """
+    driver_exc = exc.orig.__cause__ if exc.orig is not None else None
+    index = getattr(driver_exc, "constraint_name", None)
+    field = _DUPLICATE_FIELD_BY_INDEX.get(index or "")
+    if getattr(exc.orig, "sqlstate", None) != _UNIQUE_VIOLATION_SQLSTATE or field is None:
+        raise exc
+    detail = f"Another live organization already uses this {field}."
+    conflict = ConflictError(detail)
+    conflict.errors = [ProblemErrorItem(loc=["body", field], msg=detail, type=f"duplicate_{field}")]
+    return conflict
+
+
+async def create_organization(
+    session: AsyncSession,
+    *,
+    name: str,
+    description: str | None = None,
+    slug: str | None = None,
+    logo_light_key: str | None = None,
+    logo_dark_key: str | None = None,
+) -> Organization:
     """Create and persist a new `Organization`.
 
     Raises:
-        ConflictError: If ``name`` is already taken by a live organization.
+        ConflictError: If ``name`` or ``slug`` is already taken by a live organization.
     """
-    organization = Organization(name=name, description=description)
+    organization = Organization(
+        name=name, description=description, slug=slug, logo_light_key=logo_light_key, logo_dark_key=logo_dark_key
+    )
     session.add(organization)
     try:
         await session.flush()
     except IntegrityError as exc:
-        raise ConflictError(f"An organization named {name!r} already exists.") from exc
+        raise _unique_conflict(exc) from exc
     await session.refresh(organization, attribute_names=["created_at", "updated_at"])
     return organization
 
@@ -78,6 +117,19 @@ async def get_organization(session: AsyncSession, organization_id: UUID, *, for_
     organization = result.scalar_one_or_none()
     if organization is None:
         raise NotFoundError(f"Organization {organization_id} not found.")
+    return organization
+
+
+async def get_organization_by_slug(session: AsyncSession, slug: str) -> Organization:
+    """Fetch one live `Organization` by its sign-in slug.
+
+    Raises:
+        NotFoundError: If no live row has ``slug``.
+    """
+    statement = Organization.live_select().where(col(Organization.slug) == slug)
+    organization = (await session.execute(statement)).scalar_one_or_none()
+    if organization is None:
+        raise NotFoundError(f"No organization uses the sign-in link {slug!r}.")
     return organization
 
 
@@ -121,10 +173,10 @@ async def update_organization(
     """Apply ``changes`` to ``organization`` and persist them.
 
     Writes only fields in `changes.model_fields_set` — omitted fields stay,
-    explicit `None` clears the nullable `description`.
+    explicit `None` clears a nullable field.
 
     Raises:
-        ConflictError: If the new ``name`` collides with another live organization.
+        ConflictError: If the new ``name`` or ``slug`` collides with another live organization.
     """
     for field in changes.model_fields_set:
         setattr(organization, field, getattr(changes, field))
@@ -132,7 +184,7 @@ async def update_organization(
     try:
         await session.flush()
     except IntegrityError as exc:
-        raise ConflictError("Organization update violates the name uniqueness constraint.") from exc
+        raise _unique_conflict(exc) from exc
     await session.refresh(organization, attribute_names=["updated_at"])
     return organization
 
@@ -209,10 +261,12 @@ async def restore_organization(session: AsyncSession, organization: Organization
     evaluation group references the org, so no group was left dangling.
 
     Raises:
-        ConflictError: If a live organization already holds the name.
+        ConflictError: If a live organization already holds the name or slug.
     """
     await restore_row(
-        session, organization, conflict_message=f"An organization named {organization.name!r} already exists."
+        session,
+        organization,
+        conflict_message="Another live organization now uses this organization's name or slug.",
     )
     await session.refresh(organization, attribute_names=["updated_at"])
     return organization

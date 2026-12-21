@@ -1745,9 +1745,15 @@ async def _one_audit(db_session: AsyncSession, action: AuditAction) -> AuditLog:
 
 @pytest.mark.unit  # pure function — belongs in the unit suite, not the DB/integration run
 def test_organization_snapshot_curated_fields() -> None:
-    # Curated to name + description; pins the keyset (no stray columns, no secrets to exclude here).
-    org = Organization(name="Acme", description="d")
-    assert _organization_snapshot(org) == {"name": "Acme", "description": "d"}
+    # Pins the keyset (no stray columns, no secrets to exclude here).
+    org = Organization(name="Acme", description="d", slug="acme", logo_light_key="k.png")
+    assert _organization_snapshot(org) == {
+        "name": "Acme",
+        "description": "d",
+        "slug": "acme",
+        "logo_light_key": "k.png",
+        "logo_dark_key": None,
+    }
 
 
 async def test_organization_create_is_audited(
@@ -1766,7 +1772,13 @@ async def test_organization_create_is_audited(
     assert row.object_type == "organization"
     assert row.object_id == UUID(response.json()["id"])
     assert row.before is None
-    assert row.after == {"name": "Acme", "description": "d"}
+    assert row.after == {
+        "name": "Acme",
+        "description": "d",
+        "slug": None,
+        "logo_light_key": None,
+        "logo_dark_key": None,
+    }
 
 
 async def test_organization_update_is_audited_with_diff(
@@ -1823,7 +1835,13 @@ async def test_organization_delete_is_audited_before_only(
     assert response.status_code == status.HTTP_204_NO_CONTENT
     row = await _one_audit(db_session, AuditAction.ORGANIZATION_DELETE)
     assert row.object_id == org_id
-    assert row.before == {"name": "Doomed", "description": "d"}
+    assert row.before == {
+        "name": "Doomed",
+        "description": "d",
+        "slug": None,
+        "logo_light_key": None,
+        "logo_dark_key": None,
+    }
     assert row.after is None
 
 

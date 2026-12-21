@@ -121,6 +121,21 @@ async def get_assets_by_keys(session: AsyncSession, keys: Sequence[str]) -> dict
     return {asset.key: asset for asset in (await session.execute(statement)).scalars().all()}
 
 
+async def validate_logo_keys(session: AsyncSession, keys: Sequence[str], *, uploader_id: uuid.UUID) -> None:
+    """Accept only live public images that ``uploader_id`` uploaded as logo keys.
+
+    A private image would 404 on the sign-in page, which has no session to sign a URL with.
+    Another user's upload is refused because its uploader could delete it and blank the logo;
+    it reads as unknown, so the check leaks nothing about other users' assets.
+
+    Raises:
+        BadRequestError: If any key fails the rule.
+    """
+    assets = await get_assets_by_keys(session, keys)
+    if any(key not in assets or assets[key].is_private or assets[key].created_by_id != uploader_id for key in keys):
+        raise BadRequestError("A logo must be a live public image you uploaded; upload it again.")
+
+
 def _read_blob(key: str) -> bytes:
     return b"".join(get_media_storage().open(key))
 

@@ -1366,9 +1366,9 @@ paths:
       description: Issue up to 100 platform invitations in one request — the only invite path, a single invitee is a one-row
         request. Creates each target `User` (status=`invited`) if it does not exist; on re-issue for an already-invited user,
         revokes pending tokens and emits a fresh one. Always returns 200 OK when the envelope is well-formed — per-row failures
-        (`409` for users in incompatible states, `400` for unknown roles, `403` for roles the caller may not grant) land inside
-        `results[].error`. `dry_run=true` previews the full processing path and rolls back instead of committing — no emails
-        are sent.
+        (`409` for users in incompatible states, `400` for unknown roles, `403` for roles the caller may not grant or an `organization_id`
+        without `organizations:manage_members`, `404` for an unknown organization) land inside `results[].error`. `dry_run=true`
+        previews the full processing path and rolls back instead of committing — no emails are sent.
       operationId: bulk_create_invitations_endpoint_api_v1_auth_invitations_bulk_post
       requestBody:
         content:
@@ -2761,7 +2761,8 @@ paths:
       tags:
       - organizations
       summary: Create organization
-      description: Create a new organization. `name` must be unique among live rows.
+      description: Create a new organization. `name` and `slug` must be unique among live rows; a logo key must name a live
+        public image the caller uploaded (`POST /api/v1/images`).
       operationId: create_organization_endpoint_api_v1_organizations_post
       requestBody:
         required: true
@@ -2794,6 +2795,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '400':
+          description: A logo key does not name a live public image the caller uploaded.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '401':
           description: Missing or invalid bearer token.
           content:
@@ -2813,7 +2823,58 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '409':
-          description: An organization with this name already exists.
+          description: An organization with this name or slug already exists.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/v1/organizations/branding/{slug}:
+    get:
+      tags:
+      - organizations
+      summary: Get an organization's sign-in branding
+      description: 'Unauthenticated: the name and logo the sign-in page at `/o/<slug>` shows. Only organizations an admin
+        gave a slug are reachable, and only their name and logo are disclosed.'
+      operationId: get_organization_branding_endpoint_api_v1_organizations_branding__slug__get
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 63
+          pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+          title: Slug
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationBrandingResponse'
+        '422':
+          description: Request failed validation.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Unexpected server error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: No live organization uses this slug.
           content:
             application/problem+json:
               schema:
@@ -2892,7 +2953,8 @@ paths:
       tags:
       - organizations
       summary: Update organization
-      description: Partially update an organization. Omitted fields are left unchanged.
+      description: Partially update an organization. Omitted fields are left unchanged; an explicit null clears `description`,
+        `slug` or a logo key. A new logo key must name a live public image the caller uploaded.
       operationId: update_organization_endpoint_api_v1_organizations__organization_id__patch
       parameters:
       - name: organization_id
@@ -2933,6 +2995,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '400':
+          description: A logo key does not name a live public image the caller uploaded.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '401':
           description: Missing or invalid bearer token.
           content:
@@ -2961,7 +3032,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '409':
-          description: An organization with this name already exists.
+          description: An organization with this name or slug already exists.
           content:
             application/problem+json:
               schema:
@@ -3112,7 +3183,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '409':
-          description: An organization with this name already exists.
+          description: An organization with this name or slug already exists.
           content:
             application/problem+json:
               schema:
@@ -21868,6 +21939,16 @@ components:
           description: Roles to assign to the invited user. At least one live role id is required.
           examples:
           - - a1b2c3d4-1111-2222-3333-444455556666
+        organization_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Organization Id
+          description: Organization to put the invited user in (needs `organizations:manage_members`); moves an already-invited
+            user out of any prior organization. Omit to leave membership unchanged.
+          examples:
+          - 7c9e6679-7425-40de-944b-e07fc1f90ae7
       type: object
       required:
       - email
@@ -22187,10 +22268,10 @@ components:
           - false
         organization:
           anyOf:
-          - $ref: '#/components/schemas/OrganizationBase'
+          - $ref: '#/components/schemas/OrganizationWithLogo'
           - type: 'null'
-          description: Organization the caller belongs to, resolved live from the database. Null when orgless or when the
-            organization has been deleted.
+          description: Organization the caller belongs to, with its logo, resolved live from the database. Null when orgless
+            or when the organization has been deleted.
         roles:
           items:
             $ref: '#/components/schemas/RoleSummary'
@@ -23354,6 +23435,37 @@ components:
       example:
         id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
         name: Acme Corp
+    OrganizationBrandingResponse:
+      properties:
+        name:
+          type: string
+          title: Name
+          description: Organization name.
+          examples:
+          - Acme Corp
+        logo_light_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Logo Light Key
+          description: Image key of the light-theme logo (`GET /api/v1/images/{key}`); null when unset. A client shows the
+            other theme's logo when only one is set.
+        logo_dark_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Logo Dark Key
+          description: Image key of the dark-theme logo; null when unset.
+      type: object
+      required:
+      - name
+      - logo_light_key
+      - logo_dark_key
+      title: OrganizationBrandingResponse
+      description: What the sign-in page at `/o/<slug>` shows, readable without a session.
+      example:
+        logo_light_key: 2026/12/21/3f2a00000000400080000000000000a1.png
+        name: Acme Corp
     OrganizationCreate:
       properties:
         name:
@@ -23372,6 +23484,33 @@ components:
           description: Optional free-text description.
           examples:
           - Acme's red-teaming tenant.
+        slug:
+          anyOf:
+          - type: string
+            maxLength: 63
+            minLength: 3
+            pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+          - type: 'null'
+          title: Slug
+          description: 'Sign-in link name (`/o/<slug>`): lowercase letters, digits and single hyphens, 3-63 characters, unique
+            among live organizations.'
+          examples:
+          - acme
+        logo_light_key:
+          anyOf:
+          - type: string
+            maxLength: 1024
+          - type: 'null'
+          title: Logo Light Key
+          description: Image key (from `POST /api/v1/images`, public, uploaded by the caller) of the organization's light-theme
+            logo.
+        logo_dark_key:
+          anyOf:
+          - type: string
+            maxLength: 1024
+          - type: 'null'
+          title: Logo Dark Key
+          description: Image key of the organization's dark-theme logo, same rules as `logo_light_key`.
       type: object
       required:
       - name
@@ -23413,6 +23552,24 @@ components:
           - type: 'null'
           title: Description
           description: Free-text description, if any.
+        slug:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Slug
+          description: Sign-in link name (`/o/<slug>`); null when unset.
+        logo_light_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Logo Light Key
+          description: Image key of the light-theme logo (`GET /api/v1/images/{key}`); null when unset.
+        logo_dark_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Logo Dark Key
+          description: Image key of the dark-theme logo; null when unset.
         created_at:
           type: string
           format: date-time
@@ -23453,7 +23610,9 @@ components:
         created_at: '2026-01-01T12:00:00Z'
         description: Acme's red-teaming tenant.
         id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        logo_light_key: 2026/12/21/3f2a00000000400080000000000000a1.png
         name: Acme Corp
+        slug: acme
         updated_at: '2026-01-02T09:30:00Z'
     OrganizationUpdate:
       properties:
@@ -23463,7 +23622,7 @@ components:
             maxLength: 255
           - type: 'null'
           title: Name
-          description: New name. Omit to leave unchanged.
+          description: New name; must not be null. Omit to leave unchanged.
           examples:
           - Acme Corporation
         description:
@@ -23475,11 +23634,73 @@ components:
           description: New description. Explicit null clears it.
           examples:
           - Updated.
+        slug:
+          anyOf:
+          - type: string
+            maxLength: 63
+            minLength: 3
+            pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+          - type: 'null'
+          title: Slug
+          description: 'Sign-in link name (`/o/<slug>`): lowercase letters, digits and single hyphens, 3-63 characters, unique
+            among live organizations. Explicit null clears it.'
+          examples:
+          - acme
+        logo_light_key:
+          anyOf:
+          - type: string
+            maxLength: 1024
+          - type: 'null'
+          title: Logo Light Key
+          description: Image key (from `POST /api/v1/images`, public, uploaded by the caller) of the organization's light-theme
+            logo. Explicit null removes it.
+        logo_dark_key:
+          anyOf:
+          - type: string
+            maxLength: 1024
+          - type: 'null'
+          title: Logo Dark Key
+          description: Image key of the organization's dark-theme logo, same rules as `logo_light_key`. Explicit null removes
+            it.
       type: object
       title: OrganizationUpdate
       description: Payload accepted by `PATCH /v1/organizations/{organization_id}`. All fields optional.
       example:
         name: Acme Corporation
+    OrganizationWithLogo:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Server-assigned organization identifier.
+        name:
+          type: string
+          title: Name
+          description: Organization name.
+          examples:
+          - Acme Corp
+        logo_light_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Logo Light Key
+          description: Image key of the light-theme logo (`GET /api/v1/images/{key}`); null when unset.
+        logo_dark_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Logo Dark Key
+          description: Image key of the dark-theme logo; null when unset.
+      type: object
+      required:
+      - id
+      - name
+      title: OrganizationWithLogo
+      description: '`OrganizationBase` plus its logo — what a signed-in client needs to brand its own organization.'
+      example:
+        id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        name: Acme Corp
     Page_AiModelResponse_:
       properties:
         items:

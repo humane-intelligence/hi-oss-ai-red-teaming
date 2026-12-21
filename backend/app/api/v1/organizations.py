@@ -10,9 +10,11 @@ from uuid import UUID
 
 from fastapi import APIRouter
 from fastapi import Depends
+from fastapi import Path
 from fastapi import Query
 from fastapi import Response
 from fastapi import status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit.enums import AuditAction
 from app.core.audit.service import changed_fields
@@ -26,11 +28,14 @@ from app.core.dependencies import DbSession
 from app.core.dependencies import PaginationDep
 from app.core.dependencies import SettingsDep
 from app.core.dependencies import transactional
+from app.core.media.services.images import validate_logo_keys
 from app.core.openapi import COMMON_ERROR_RESPONSES
 from app.core.openapi import problem_response
 from app.core.organizations.dependencies import OrganizationFiltersDep
 from app.core.organizations.filters import OrganizationOrderBy
 from app.core.organizations.models import Organization
+from app.core.organizations.schemas import SLUG_PATTERN
+from app.core.organizations.schemas import OrganizationBrandingResponse
 from app.core.organizations.schemas import OrganizationCreate
 from app.core.organizations.schemas import OrganizationMemberAdd
 from app.core.organizations.schemas import OrganizationResponse
@@ -39,6 +44,7 @@ from app.core.organizations.services.organizations import OrganizationUpdateChan
 from app.core.organizations.services.organizations import assign_member
 from app.core.organizations.services.organizations import create_organization
 from app.core.organizations.services.organizations import get_organization
+from app.core.organizations.services.organizations import get_organization_by_slug
 from app.core.organizations.services.organizations import get_restorable_organization
 from app.core.organizations.services.organizations import list_organization_members
 from app.core.organizations.services.organizations import list_organizations
@@ -56,16 +62,39 @@ router = APIRouter(prefix="/organizations", tags=["organizations"])
 _UNAUTHORIZED = problem_response("Missing or invalid bearer token.")
 _FORBIDDEN = problem_response("Caller lacks the required permission.")
 _NOT_FOUND = problem_response("Organization does not exist.")
-_CONFLICT = problem_response("An organization with this name already exists.")
+_CONFLICT = problem_response("An organization with this name or slug already exists.")
+_BAD_LOGO = problem_response("A logo key does not name a live public image the caller uploaded.")
 _IN_USE = problem_response("Organization is still referenced by one or more evaluation groups.")
 _NOT_RESTORABLE = problem_response(
     "No restorable organization with this id: never deleted, or deleted longer than the restore window ago."
 )
 
 
+_LOGO_FIELDS = ("logo_light_key", "logo_dark_key")
+
+
 def _organization_snapshot(organization: Organization) -> dict[str, object]:
-    """Curated, non-secret snapshot for the audit before/after (name + description only)."""
-    return {"name": organization.name, "description": organization.description}
+    """Curated, non-secret snapshot for the audit before/after."""
+    return {
+        "name": organization.name,
+        "description": organization.description,
+        "slug": organization.slug,
+        "logo_light_key": organization.logo_light_key,
+        "logo_dark_key": organization.logo_dark_key,
+    }
+
+
+async def _validate_new_logos(
+    db: AsyncSession, caller: SessionUser, new: dict[str, object], current: Organization | None
+) -> None:
+    # Only a changed key is checked, so another admin can save around a logo they did not upload.
+    keys = [
+        value
+        for field in _LOGO_FIELDS
+        if isinstance(value := new.get(field), str) and (current is None or getattr(current, field) != value)
+    ]
+    if keys:
+        await validate_logo_keys(db, keys, uploader_id=caller.id)
 
 
 @router.get(
@@ -128,9 +157,13 @@ async def list_organizations_endpoint(
     response_model=OrganizationResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create organization",
-    description="Create a new organization. `name` must be unique among live rows.",
+    description=(
+        "Create a new organization. `name` and `slug` must be unique among live rows; a logo key must name "
+        "a live public image the caller uploaded (`POST /api/v1/images`)."
+    ),
     responses=COMMON_ERROR_RESPONSES
     | {
+        status.HTTP_400_BAD_REQUEST: _BAD_LOGO,
         status.HTTP_401_UNAUTHORIZED: _UNAUTHORIZED,
         status.HTTP_403_FORBIDDEN: _FORBIDDEN,
         status.HTTP_409_CONFLICT: _CONFLICT,
@@ -147,11 +180,13 @@ async def create_organization_endpoint(
 
     ### Errors
 
+    * **400 Bad Request** — a logo key does not name a live public image the caller uploaded.
     * **401 Unauthorized** — bearer token missing/invalid.
     * **403 Forbidden** — caller lacks `organizations:create`.
-    * **409 Conflict** — a live organization with the same `name` exists.
+    * **409 Conflict** — a live organization with the same `name` or `slug` exists.
     """
-    organization = await create_organization(db, name=payload.name, description=payload.description)
+    await _validate_new_logos(db, caller, payload.model_dump(), None)
+    organization = await create_organization(db, **payload.model_dump())
     await record_audit(
         db,
         actor_id=caller.id,
@@ -163,6 +198,38 @@ async def create_organization_endpoint(
     )
     response.headers["Location"] = f"/api/v1/organizations/{organization.id}"
     return OrganizationResponse.from_organization(organization)
+
+
+@router.get(
+    "/branding/{slug}",
+    response_model=OrganizationBrandingResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get an organization's sign-in branding",
+    description=(
+        "Unauthenticated: the name and logo the sign-in page at `/o/<slug>` shows. Only organizations "
+        "an admin gave a slug are reachable, and only their name and logo are disclosed."
+    ),
+    responses=COMMON_ERROR_RESPONSES
+    | {status.HTTP_404_NOT_FOUND: problem_response("No live organization uses this slug.")},
+)
+async def get_organization_branding_endpoint(
+    slug: Annotated[str, Path(max_length=63, pattern=SLUG_PATTERN)], db: DbSession, response: Response
+) -> OrganizationBrandingResponse:
+    """Read an organization's sign-in branding by slug.
+
+    ### Errors
+
+    * **404 Not Found** — no live organization uses `slug`.
+    """
+    # Anonymous and hit on every load of a branded sign-in page; same short shared cache as
+    # `/platform-settings/public`.
+    response.headers["Cache-Control"] = "public, max-age=30"
+    organization = await get_organization_by_slug(db, slug)
+    return OrganizationBrandingResponse(
+        name=organization.name,
+        logo_light_key=organization.logo_light_key,
+        logo_dark_key=organization.logo_dark_key,
+    )
 
 
 @router.get(
@@ -200,9 +267,13 @@ async def get_organization_endpoint(
     response_model=OrganizationResponse,
     status_code=status.HTTP_200_OK,
     summary="Update organization",
-    description="Partially update an organization. Omitted fields are left unchanged.",
+    description=(
+        "Partially update an organization. Omitted fields are left unchanged; an explicit null clears "
+        "`description`, `slug` or a logo key. A new logo key must name a live public image the caller uploaded."
+    ),
     responses=COMMON_ERROR_RESPONSES
     | {
+        status.HTTP_400_BAD_REQUEST: _BAD_LOGO,
         status.HTTP_401_UNAUTHORIZED: _UNAUTHORIZED,
         status.HTTP_403_FORBIDDEN: _FORBIDDEN,
         status.HTTP_404_NOT_FOUND: _NOT_FOUND,
@@ -220,13 +291,15 @@ async def update_organization_endpoint(
 
     ### Errors
 
+    * **400 Bad Request** — a new logo key does not name a live public image the caller uploaded.
     * **401 Unauthorized** — bearer token missing/invalid.
     * **403 Forbidden** — caller lacks `organizations:update`.
     * **404 Not Found** — no organization exists with the given id.
-    * **409 Conflict** — the new `name` collides with a live organization.
+    * **409 Conflict** — the new `name` or `slug` collides with a live organization.
     """
     organization = await get_organization(db, organization_id, for_update=True)
     before = _organization_snapshot(organization)
+    await _validate_new_logos(db, caller, payload.model_dump(exclude_unset=True), organization)
     changes = OrganizationUpdateChanges.model_validate(payload.model_dump(exclude_unset=True))
     updated = await update_organization(db, organization, changes)
     diff_before, diff_after = changed_fields(before, _organization_snapshot(updated))

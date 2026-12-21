@@ -26,7 +26,7 @@ from app.core.exceptions import BadRequestError
 from app.core.licenses.catalog import NO_LICENSE_SPDX_ID
 from app.core.licenses.catalog import curated_license_id
 from app.core.licenses.service import validate_license_ref
-from app.core.media.services.images import get_assets_by_keys
+from app.core.media.services.images import validate_logo_keys
 from app.core.openapi import COMMON_ERROR_RESPONSES
 from app.core.openapi import problem_response
 from app.core.platform_settings.models import PLATFORM_SETTINGS_ID
@@ -187,14 +187,7 @@ async def update_platform_settings_endpoint(
         await validate_license_ref(db, current.default_license_id)
     logo_keys = [changes[k] for k in sorted(LOGO_KNOBS) if changes.get(k) is not None]
     if logo_keys:
-        assets = await get_assets_by_keys(db, logo_keys)
-        # A private image would 404 on the sign-in page, which has no session to sign a URL with.
-        # Another user's upload is refused because its uploader could delete it and blank the logo;
-        # it reads as unknown, so the check leaks nothing about other users' assets.
-        if any(
-            key not in assets or assets[key].is_private or assets[key].created_by_id != admin.id for key in logo_keys
-        ):
-            raise BadRequestError("A logo must be a live public image you uploaded; upload it again.")
+        await validate_logo_keys(db, logo_keys, uploader_id=admin.id)
     # Snapshot *before* the upsert: update_platform_settings refreshes the
     # identity-map-pinned row in place, so a live reference would read the new values.
     before = _settings_snapshot(current)

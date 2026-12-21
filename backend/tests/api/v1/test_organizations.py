@@ -5,6 +5,7 @@ from datetime import date
 from datetime import datetime
 from datetime import timedelta
 from uuid import UUID
+from uuid import uuid4
 
 import pytest
 import pytest_asyncio
@@ -21,6 +22,7 @@ from app.core.auth.services.users import create_user as create_user_service
 from app.core.evaluations.enums import EvaluationGroupAccessLevel
 from app.core.evaluations.enums import PublicationStatus
 from app.core.evaluations.models import EvaluationGroup
+from app.core.media.models import MediaAsset
 from app.core.organizations.models import Organization
 from tests.api.v1.conftest import bearer as _auth
 from tests.api.v1.conftest import make_role
@@ -500,7 +502,12 @@ async def test_me_reflects_assigned_organization(
     response = await auth_db_client.get("/api/v1/auth/me", headers=_auth(target))
 
     assert response.status_code == status.HTTP_200_OK
-    assert response.json()["organization"] == {"id": org["id"], "name": "Org"}
+    assert response.json()["organization"] == {
+        "id": org["id"],
+        "name": "Org",
+        "logo_light_key": None,
+        "logo_dark_key": None,
+    }
 
 
 @pytest.mark.integration
@@ -520,3 +527,230 @@ async def test_me_organization_is_null_when_org_soft_deleted(
 
     assert response.status_code == status.HTTP_200_OK
     assert response.json()["organization"] is None
+
+
+async def _image(db: AsyncSession, owner: User, *, private: bool = False) -> MediaAsset:
+    asset = MediaAsset(
+        key=f"2026/12/21/{uuid4().hex}.png",
+        content_type="image/png",
+        size_bytes=1,
+        width=1,
+        height=1,
+        is_private=private,
+        created_by_id=owner.id,
+    )
+    db.add(asset)
+    await db.flush()
+    return asset
+
+
+@pytest.mark.integration
+async def test_create_with_slug_and_logos(auth_db_client: AsyncClient, admin: User, db_session: AsyncSession) -> None:
+    light = await _image(db_session, admin)
+    dark = await _image(db_session, admin)
+
+    response = await auth_db_client.post(
+        "/api/v1/organizations",
+        json={"name": "UN", "slug": "un-office", "logo_light_key": light.key, "logo_dark_key": dark.key},
+        headers=_auth(admin),
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    body = response.json()
+    assert (body["slug"], body["logo_light_key"], body["logo_dark_key"]) == ("un-office", light.key, dark.key)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("slug", ["UN", "un_office", "-un", "un--office", "un-", "un", "a" * 64])
+async def test_create_rejects_malformed_slug(auth_db_client: AsyncClient, admin: User, slug: str) -> None:
+    response = await auth_db_client.post(
+        "/api/v1/organizations", json={"name": "Org", "slug": slug}, headers=_auth(admin)
+    )
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+
+
+@pytest.mark.integration
+async def test_slug_is_unique_among_live_organizations(auth_db_client: AsyncClient, admin: User) -> None:
+    # Minted once: the 409 rolls back the shared session and expires `admin`.
+    headers = _auth(admin)
+    first = await auth_db_client.post("/api/v1/organizations", json={"name": "A", "slug": "acme"}, headers=headers)
+    clash = await auth_db_client.post("/api/v1/organizations", json={"name": "B", "slug": "acme"}, headers=headers)
+    await auth_db_client.delete(f"/api/v1/organizations/{first.json()['id']}", headers=headers)
+    reused = await auth_db_client.post("/api/v1/organizations", json={"name": "C", "slug": "acme"}, headers=headers)
+
+    assert clash.status_code == status.HTTP_409_CONFLICT
+    assert "slug" in clash.json()["detail"]
+    assert reused.status_code == status.HTTP_201_CREATED
+
+
+@pytest.mark.integration
+async def test_update_sets_and_clears_slug_and_logo(
+    auth_db_client: AsyncClient, admin: User, db_session: AsyncSession
+) -> None:
+    org = (await auth_db_client.post("/api/v1/organizations", json={"name": "Org"}, headers=_auth(admin))).json()
+    logo = await _image(db_session, admin)
+
+    set_ = await auth_db_client.patch(
+        f"/api/v1/organizations/{org['id']}", json={"slug": "org", "logo_light_key": logo.key}, headers=_auth(admin)
+    )
+    cleared = await auth_db_client.patch(
+        f"/api/v1/organizations/{org['id']}", json={"slug": None, "logo_light_key": None}, headers=_auth(admin)
+    )
+
+    assert (set_.json()["slug"], set_.json()["logo_light_key"]) == ("org", logo.key)
+    assert (cleared.json()["slug"], cleared.json()["logo_light_key"]) == (None, None)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("which", ["unknown", "private", "someone_elses"])
+async def test_logo_must_be_a_live_public_image_the_caller_uploaded(
+    auth_db_client: AsyncClient, admin: User, outsider: User, db_session: AsyncSession, which: str
+) -> None:
+    if which == "unknown":
+        key = "2026/12/21/missing.png"
+    elif which == "private":
+        key = (await _image(db_session, admin, private=True)).key
+    else:
+        key = (await _image(db_session, outsider)).key
+
+    response = await auth_db_client.post(
+        "/api/v1/organizations", json={"name": "Org", "logo_dark_key": key}, headers=_auth(admin)
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+
+@pytest.mark.integration
+async def test_another_admin_saves_around_a_logo_they_did_not_upload(
+    auth_db_client: AsyncClient, admin: User, db_session: AsyncSession
+) -> None:
+    other_admin = await _user(db_session, email="admin2@example.com", permissions=ORG_PERMS)
+    logo = await _image(db_session, admin)
+    org = (
+        await auth_db_client.post(
+            "/api/v1/organizations", json={"name": "Org", "logo_light_key": logo.key}, headers=_auth(admin)
+        )
+    ).json()
+
+    response = await auth_db_client.patch(
+        f"/api/v1/organizations/{org['id']}",
+        json={"name": "Renamed", "logo_light_key": logo.key},
+        headers=_auth(other_admin),
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["logo_light_key"] == logo.key
+
+
+@pytest.mark.integration
+async def test_branding_by_slug_needs_no_session(
+    auth_db_client: AsyncClient, admin: User, db_session: AsyncSession
+) -> None:
+    logo = await _image(db_session, admin)
+    await auth_db_client.post(
+        "/api/v1/organizations",
+        json={"name": "UN", "slug": "un-office", "logo_light_key": logo.key},
+        headers=_auth(admin),
+    )
+
+    response = await auth_db_client.get("/api/v1/organizations/branding/un-office")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {"name": "UN", "logo_light_key": logo.key, "logo_dark_key": None}
+    assert response.headers["Cache-Control"] == "public, max-age=30"
+
+
+@pytest.mark.integration
+async def test_branding_404s_for_an_unknown_or_deleted_organizations_slug(
+    auth_db_client: AsyncClient, admin: User
+) -> None:
+    org = (
+        await auth_db_client.post("/api/v1/organizations", json={"name": "Gone", "slug": "gone"}, headers=_auth(admin))
+    ).json()
+    await auth_db_client.delete(f"/api/v1/organizations/{org['id']}", headers=_auth(admin))
+
+    deleted = await auth_db_client.get("/api/v1/organizations/branding/gone")
+    unknown = await auth_db_client.get("/api/v1/organizations/branding/never")
+
+    assert deleted.status_code == status.HTTP_404_NOT_FOUND
+    assert unknown.status_code == status.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.integration
+async def test_me_carries_the_organizations_logo(
+    auth_db_client: AsyncClient, admin: User, db_session: AsyncSession
+) -> None:
+    logo = await _image(db_session, admin)
+    org = (
+        await auth_db_client.post(
+            "/api/v1/organizations", json={"name": "UN", "logo_dark_key": logo.key}, headers=_auth(admin)
+        )
+    ).json()
+    member = await _user(db_session, email="un-participant@example.com", permissions=[])
+    await auth_db_client.post(
+        f"/api/v1/organizations/{org['id']}/members", json={"user_id": str(member.id)}, headers=_auth(admin)
+    )
+
+    response = await auth_db_client.get("/api/v1/auth/me", headers=_auth(member))
+
+    assert response.json()["organization"]["logo_dark_key"] == logo.key
+
+
+@pytest.mark.integration
+async def test_update_slug_collision_names_the_field(auth_db_client: AsyncClient, admin: User) -> None:
+    headers = _auth(admin)
+    await auth_db_client.post("/api/v1/organizations", json={"name": "A", "slug": "taken"}, headers=headers)
+    other = (await auth_db_client.post("/api/v1/organizations", json={"name": "B"}, headers=headers)).json()
+
+    response = await auth_db_client.patch(
+        f"/api/v1/organizations/{other['id']}", json={"slug": "taken"}, headers=headers
+    )
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert [error["loc"] for error in response.json()["errors"]] == [["body", "slug"]]
+
+
+@pytest.mark.integration
+async def test_name_collision_still_names_the_name(auth_db_client: AsyncClient, admin: User) -> None:
+    headers = _auth(admin)
+    await auth_db_client.post("/api/v1/organizations", json={"name": "Dup", "slug": "first"}, headers=headers)
+
+    response = await auth_db_client.post(
+        "/api/v1/organizations", json={"name": "Dup", "slug": "second"}, headers=headers
+    )
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert [error["loc"] for error in response.json()["errors"]] == [["body", "name"]]
+
+
+@pytest.mark.integration
+async def test_restore_409s_when_a_live_org_took_its_slug(auth_db_client: AsyncClient, admin: User) -> None:
+    headers = _auth(admin)
+    created = (
+        await auth_db_client.post("/api/v1/organizations", json={"name": "Old", "slug": "client"}, headers=headers)
+    ).json()
+    await auth_db_client.delete(f"/api/v1/organizations/{created['id']}", headers=headers)
+    await auth_db_client.post("/api/v1/organizations", json={"name": "New", "slug": "client"}, headers=headers)
+
+    response = await auth_db_client.post(f"/api/v1/organizations/{created['id']}/restore", headers=headers)
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+
+
+@pytest.mark.integration
+async def test_update_refuses_a_null_name(auth_db_client: AsyncClient, admin: User) -> None:
+    org = (await auth_db_client.post("/api/v1/organizations", json={"name": "Org"}, headers=_auth(admin))).json()
+
+    response = await auth_db_client.patch(
+        f"/api/v1/organizations/{org['id']}", json={"name": None}, headers=_auth(admin)
+    )
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+
+
+@pytest.mark.integration
+async def test_branding_rejects_a_malformed_slug(auth_db_client: AsyncClient) -> None:
+    response = await auth_db_client.get("/api/v1/organizations/branding/Not_A_Slug")
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT

@@ -13,6 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
+from app.core.audit.enums import AuditAction
+from app.core.audit.models import AuditLog
 from app.core.auth.models import Invitation
 from app.core.auth.models import InvitationStatus
 from app.core.auth.models import Role
@@ -24,6 +26,7 @@ from app.core.auth.schemas import MAX_INVITE_ROWS
 from app.core.auth.services.invitations import invite_to_platform
 from app.core.auth.services.users import create_user as create_user_service
 from app.core.email.models import OutboundEmail
+from app.core.organizations.models import Organization
 from app.core.platform_settings.service import update_platform_settings
 from tests.api.v1.conftest import build_settings as _settings
 from tests.api.v1.conftest import make_token as _token
@@ -174,6 +177,188 @@ async def test_bulk_invite_ungrantable_role_lands_per_row_403(
     assert by_key["ok"]["status"] == "ok"
     assert by_key["denied"]["status"] == "failed"
     assert by_key["denied"]["error"]["status"] == status.HTTP_403_FORBIDDEN
+
+
+@pytest_asyncio.fixture
+async def organization(db_session: AsyncSession) -> Organization:
+    org = Organization(name="UN Office")
+    db_session.add(org)
+    await db_session.flush()
+    return org
+
+
+@pytest.mark.integration
+async def test_bulk_invite_puts_invitees_in_the_organization(
+    auth_db_client: AsyncClient,
+    db_session: AsyncSession,
+    admin_user: User,
+    red_teamer_role: Role,
+    organization: Organization,
+) -> None:
+    data = {"role_ids": [str(red_teamer_role.id)], "organization_id": str(organization.id)}
+
+    response = await auth_db_client.post(
+        "/api/v1/auth/invitations/bulk",
+        json={
+            "rows": [
+                {"row_key": "a", "data": {"email": "un01@example.com", **data}},
+                {"row_key": "b", "data": {"email": "un02@example.com", **data}},
+            ],
+        },
+        headers={"Authorization": f"Bearer {_token(admin_user)}"},
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert [row["status"] for row in response.json()["results"]] == ["ok", "ok"]
+    invited = await db_session.scalars(
+        select(User).where(col(User.email).in_(["un01@example.com", "un02@example.com"]))
+    )
+    assert {user.organization_id for user in invited} == {organization.id}
+
+
+@pytest.mark.integration
+async def test_bulk_invite_audits_the_organization_assignment(
+    auth_db_client: AsyncClient,
+    db_session: AsyncSession,
+    admin_user: User,
+    red_teamer_role: Role,
+    organization: Organization,
+) -> None:
+    await auth_db_client.post(
+        "/api/v1/auth/invitations/bulk",
+        json={
+            "rows": [
+                {
+                    "row_key": "a",
+                    "data": {
+                        "email": "un01@example.com",
+                        "role_ids": [str(red_teamer_role.id)],
+                        "organization_id": str(organization.id),
+                    },
+                },
+            ],
+        },
+        headers={"Authorization": f"Bearer {_token(admin_user)}"},
+    )
+
+    invitee = await db_session.scalar(select(User).where(col(User.email) == "un01@example.com"))
+    assert invitee is not None
+    row = await db_session.scalar(
+        select(AuditLog).where(
+            col(AuditLog.action) == AuditAction.ORGANIZATION_MEMBER_ADD, col(AuditLog.object_id) == invitee.id
+        )
+    )
+    assert row is not None
+    assert (row.actor_id, row.before, row.after) == (
+        admin_user.id,
+        {"organization_id": None},
+        {"organization_id": str(organization.id)},
+    )
+
+
+@pytest.mark.integration
+async def test_reinvite_with_another_organization_moves_the_invitee(
+    auth_db_client: AsyncClient,
+    db_session: AsyncSession,
+    admin_user: User,
+    red_teamer_role: Role,
+    organization: Organization,
+) -> None:
+    other = Organization(name="Other client")
+    db_session.add(other)
+    await db_session.flush()
+    headers = {"Authorization": f"Bearer {_token(admin_user)}"}
+
+    for org in (organization, other):
+        response = await auth_db_client.post(
+            "/api/v1/auth/invitations/bulk",
+            json={
+                "rows": [
+                    {
+                        "row_key": "a",
+                        "data": {
+                            "email": "un01@example.com",
+                            "role_ids": [str(red_teamer_role.id)],
+                            "organization_id": str(org.id),
+                        },
+                    },
+                ],
+            },
+            headers=headers,
+        )
+        assert response.json()["results"][0]["status"] == "ok"
+
+    invitee = await db_session.scalar(select(User).where(col(User.email) == "un01@example.com"))
+    assert invitee is not None
+    assert invitee.organization_id == other.id
+
+
+@pytest.mark.integration
+async def test_bulk_invite_organization_needs_manage_members(
+    auth_db_client: AsyncClient,
+    db_session: AsyncSession,
+    owner_user: User,
+    red_teamer_role: Role,
+    organization: Organization,
+) -> None:
+    response = await auth_db_client.post(
+        "/api/v1/auth/invitations/bulk",
+        json={
+            "rows": [
+                {
+                    "row_key": "ok",
+                    "data": {"email": "plain@example.com", "role_ids": [str(red_teamer_role.id)]},
+                },
+                {
+                    "row_key": "denied",
+                    "data": {
+                        "email": "rt@example.com",
+                        "role_ids": [str(red_teamer_role.id)],
+                        "organization_id": str(organization.id),
+                    },
+                },
+            ],
+        },
+        headers={"Authorization": f"Bearer {_token(owner_user)}"},
+    )
+
+    ok, denied = response.json()["results"]
+    assert ok["status"] == "ok"
+    assert denied["status"] == "failed"
+    assert denied["error"]["status"] == status.HTTP_403_FORBIDDEN
+    # The organization check runs before the invite, so a denied row leaves no account and no mail.
+    assert await db_session.scalar(select(User).where(col(User.email) == "rt@example.com")) is None
+    assert (
+        await db_session.scalar(select(OutboundEmail).where(col(OutboundEmail.recipient) == "rt@example.com")) is None
+    )
+
+
+@pytest.mark.integration
+async def test_bulk_invite_unknown_organization_lands_per_row_404(
+    auth_db_client: AsyncClient,
+    admin_user: User,
+    red_teamer_role: Role,
+) -> None:
+    response = await auth_db_client.post(
+        "/api/v1/auth/invitations/bulk",
+        json={
+            "rows": [
+                {
+                    "row_key": "missing",
+                    "data": {
+                        "email": "rt@example.com",
+                        "role_ids": [str(red_teamer_role.id)],
+                        "organization_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                    },
+                },
+            ],
+        },
+        headers={"Authorization": f"Bearer {_token(admin_user)}"},
+    )
+
+    [row] = response.json()["results"]
+    assert row["status"] == "failed"
+    assert row["error"]["status"] == status.HTTP_404_NOT_FOUND
 
 
 # ---------------------------------------------------------------------------

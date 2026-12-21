@@ -24,6 +24,7 @@ from app.core.auth.services.tokens import project_expired
 from app.core.bulk import BulkRequest
 from app.core.bulk import BulkRow
 from app.core.organizations.schemas import OrganizationBase
+from app.core.organizations.schemas import OrganizationWithLogo
 from app.core.terms.schemas import TermsDocumentSummary
 
 if TYPE_CHECKING:
@@ -106,10 +107,10 @@ class MeResponse(BaseModel):
         ),
         examples=[False],
     )
-    organization: OrganizationBase | None = Field(
+    organization: OrganizationWithLogo | None = Field(
         default=None,
         description=(
-            "Organization the caller belongs to, resolved live from the database. "
+            "Organization the caller belongs to, with its logo, resolved live from the database. "
             "Null when orgless or when the organization has been deleted."
         ),
     )
@@ -789,6 +790,12 @@ class InvitationCreate(BaseModel):
         min_length=1,
         description="Roles to assign to the invited user. At least one live role id is required.",
         examples=[["a1b2c3d4-1111-2222-3333-444455556666"]],
+    )
+    organization_id: UUID | None = Field(
+        default=None,
+        description="Organization to put the invited user in (needs `organizations:manage_members`); "
+        "moves an already-invited user out of any prior organization. Omit to leave membership unchanged.",
+        examples=["7c9e6679-7425-40de-944b-e07fc1f90ae7"],
     )
 
 
