@@ -55,9 +55,9 @@ function rolesHandler() {
 
 // StrictMode like main.tsx: its double render is what surfaces form state surviving a close —
 // without it the reopen regressions below pass against the broken version too.
-function renderDialog() {
+function renderDialog(permissions: string[] = ['users:invite']) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const Wrapper = authWrapper(['users:invite'])
+  const Wrapper = authWrapper(permissions)
   // Spied rather than wired to setOpen: closing from inside a click handler would re-enter
   // rerender() and trip React's act warning. The tests drive open/closed themselves.
   const onOpenChange = vi.fn()
@@ -121,6 +121,65 @@ describe('InviteDialog — submit', () => {
         { row_key: '1', data: { email: 'bob@example.com', role_ids: ['role-admin'] } },
       ],
     })
+  })
+
+  it('puts every invitee in the picked organization', async () => {
+    const user = userEvent.setup()
+    const captured: { rows: { data: Record<string, unknown> }[] }[] = []
+    server.use(
+      rolesHandler(),
+      http.get('http://localhost/api/v1/organizations', () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: 'org-un',
+              name: 'UN Office',
+              created_at: '2026-01-01T00:00:00Z',
+              updated_at: '2026-01-01T00:00:00Z',
+            },
+          ],
+          total: 1,
+          limit: 100,
+          offset: 0,
+        }),
+      ),
+      http.post('http://localhost/api/v1/auth/invitations/bulk', async ({ request }) => {
+        captured.push((await request.json()) as (typeof captured)[number])
+        const response: BulkInviteResponse = {
+          dry_run: false,
+          total: 2,
+          succeeded: 2,
+          failed: 0,
+          results: [OK_ROW('0', 'un01@example.com'), OK_ROW('1', 'un02@example.com')],
+        }
+        return HttpResponse.json(response)
+      }),
+    )
+
+    renderDialog(['users:invite', 'organizations:read', 'organizations:manage_members'])
+    await user.selectOptions(
+      await screen.findByLabelText('Organization (optional)'),
+      await screen.findByRole('option', { name: 'UN Office' }),
+    )
+    await user.click(screen.getByRole('button', { name: /paste list/i }))
+    await user.type(screen.getByLabelText(/paste emails/i), 'un01@example.com un02@example.com')
+    await user.click(screen.getByRole('button', { name: 'Add rows' }))
+    await user.click(rowRoles(1).getByRole('button', { name: 'Viewer' }))
+    await user.click(rowRoles(2).getByRole('button', { name: 'Viewer' }))
+    await user.click(screen.getByRole('button', { name: /send 2 invites/i }))
+
+    await waitFor(() => expect(captured).toHaveLength(1))
+    expect(captured[0]?.rows.map((r) => r.data.organization_id)).toEqual(['org-un', 'org-un'])
+  })
+
+  it('offers no organization without the permission to assign members', async () => {
+    server.use(rolesHandler())
+    renderDialog(['users:invite', 'organizations:read'])
+
+    await waitFor(() =>
+      expect(rowRoles(1).getByRole('button', { name: 'Viewer' })).toBeInTheDocument(),
+    )
+    expect(screen.queryByLabelText('Organization (optional)')).not.toBeInTheDocument()
   })
 
   it('shows the summary after success and the failed row by its email and detail', async () => {
