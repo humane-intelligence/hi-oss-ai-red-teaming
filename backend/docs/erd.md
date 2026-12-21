@@ -280,6 +280,7 @@ erDiagram
         organization_id UUID FK
         start_date DATE
         end_date DATE
+        started_at TIMESTAMP_WITH_TIME_ZONE
         data_license_id UUID FK
     }
     platform_settings {

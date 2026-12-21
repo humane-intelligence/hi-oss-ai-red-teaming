@@ -13,9 +13,11 @@ assignment is generic and lives in `app/core/auth/object_roles/`.
 
 import uuid
 from datetime import date
+from datetime import datetime
 
 from sqlalchemy import CheckConstraint
 from sqlalchemy import Date
+from sqlalchemy import DateTime
 from sqlalchemy import Enum
 from sqlalchemy import Index
 from sqlalchemy import Text
@@ -194,6 +196,9 @@ class EvaluationGroup(BaseModel, table=True):
         sa_type=Date,
         sa_column_kwargs={"nullable": True},
     )
+    # When participants started: the first conversation created while the group is published.
+    # Try-outs before publishing don't count, so a published group can still be waiting to start.
+    started_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     # Group-level data-license override → `data_licenses.id`. NULL means "inherit the platform
     # default"; a child evaluation's effective license resolves evaluation → this → platform
     # default. No DB cascade (license lineage survives a soft-deleted license). See app/core/licenses/.

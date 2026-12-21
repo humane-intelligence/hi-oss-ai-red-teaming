@@ -42,6 +42,7 @@ from app.core.evaluations.models import EvaluationGroup
 from app.core.evaluations.services.assignments import get_assignment
 from app.core.evaluations.services.evaluations import get_evaluation
 from app.core.evaluations.services.evaluations import resolve_effective_license
+from app.core.evaluations.services.publication import mark_group_started
 from app.core.evaluations.services.scenarios import get_scenario
 from app.core.evaluations.services.tag_keys import assert_tags_allowed
 from app.core.exceptions import ConflictError
@@ -313,6 +314,7 @@ async def create_conversation(  # noqa: PLR0913 — keyword-only args mirror the
     )
     session.add(conversation)
     await session.flush()
+    await mark_group_started(session, evaluation_id)
     await session.refresh(conversation, attribute_names=["created_at", "updated_at", "turn_count"])
     return conversation
 

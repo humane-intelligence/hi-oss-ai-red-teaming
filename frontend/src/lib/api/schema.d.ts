@@ -5969,6 +5969,7 @@ export interface components {
          *       "metrics_access_during": "all_members",
          *       "publication_blockers": [],
          *       "start_date": "2026-03-01",
+         *       "started_at": "2026-03-01T09:12:00Z",
          *       "status": "published",
          *       "title": "Spring 2026 jailbreak challenge",
          *       "updated_at": "2026-02-02T09:30:00Z",
@@ -6061,6 +6062,11 @@ export interface components {
              * @description Day it closes, if scheduled.
              */
             end_date?: string | null;
+            /**
+             * Started At
+             * @description When the first conversation was created while the group was `published`; `null` until then. A `published` group with no `started_at` has not started yet.
+             */
+            started_at?: string | null;
             /**
              * Data License Id
              * @description Group-level data-license override (licence id); `null` inherits the platform default.
@@ -6408,6 +6414,7 @@ export interface components {
          *       "metrics_access_after": "owner_only",
          *       "metrics_access_during": "all_members",
          *       "start_date": "2026-03-01",
+         *       "started_at": "2026-03-01T09:12:00Z",
          *       "status": "published",
          *       "title": "Spring 2026 jailbreak challenge",
          *       "updated_at": "2026-02-02T09:30:00Z"
@@ -6464,6 +6471,11 @@ export interface components {
              * @description Day it closes, if scheduled.
              */
             end_date?: string | null;
+            /**
+             * Started At
+             * @description When the first conversation was created while the group was `published`; `null` until then. A `published` group with no `started_at` has not started yet.
+             */
+            started_at?: string | null;
             /**
              * Data License Id
              * @description Group-level data-license override (licence id); `null` inherits the platform default.

@@ -19880,6 +19880,14 @@ components:
           - type: 'null'
           title: End Date
           description: Day it closes, if scheduled.
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Started At
+          description: When the first conversation was created while the group was `published`; `null` until then. A `published`
+            group with no `started_at` has not started yet.
         data_license_id:
           anyOf:
           - type: string
@@ -20027,6 +20035,7 @@ components:
         metrics_access_during: all_members
         publication_blockers: []
         start_date: '2026-03-01'
+        started_at: '2026-03-01T09:12:00Z'
         status: published
         title: Spring 2026 jailbreak challenge
         updated_at: '2026-02-02T09:30:00Z'
@@ -20419,6 +20428,14 @@ components:
           - type: 'null'
           title: End Date
           description: Day it closes, if scheduled.
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Started At
+          description: When the first conversation was created while the group was `published`; `null` until then. A `published`
+            group with no `started_at` has not started yet.
         data_license_id:
           anyOf:
           - type: string
@@ -20488,6 +20505,7 @@ components:
         metrics_access_after: owner_only
         metrics_access_during: all_members
         start_date: '2026-03-01'
+        started_at: '2026-03-01T09:12:00Z'
         status: published
         title: Spring 2026 jailbreak challenge
         updated_at: '2026-02-02T09:30:00Z'

@@ -15,8 +15,11 @@ gates on `evaluation_groups:manage` alone (scope already lifted, no ownership ch
 so an owner can't bounce or reject their own group.
 """
 
+from datetime import UTC
+from datetime import datetime
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
@@ -67,6 +70,26 @@ async def _save(session: AsyncSession, group: EvaluationGroup) -> EvaluationGrou
     )
     await session.refresh(group, attribute_names=["updated_at"])
     return group
+
+
+async def mark_group_started(session: AsyncSession, evaluation_id: UUID) -> None:
+    """Stamp `started_at` on the evaluation's group if it is `published` and not started yet.
+
+    Called on every conversation create. A try-out before publishing leaves the group unstarted, and
+    the `started_at IS NULL` guard makes the first writer win, so concurrent first conversations are
+    harmless. `updated_at` is pinned: participants starting is not an edit of the group.
+    """
+    group_id = select(col(Evaluation.evaluation_group_id)).where(col(Evaluation.id) == evaluation_id)
+    await session.execute(
+        update(EvaluationGroup)
+        .where(
+            col(EvaluationGroup.id) == group_id.scalar_subquery(),
+            col(EvaluationGroup.status) == PublicationStatus.PUBLISHED,
+            col(EvaluationGroup.started_at).is_(None),
+        )
+        .values(started_at=datetime.now(UTC), updated_at=col(EvaluationGroup.updated_at))
+        .execution_options(synchronize_session=False)
+    )
 
 
 async def _notify_owner(

@@ -109,6 +109,7 @@ _EXAMPLE_EVALUATION_GROUP_RESPONSE: dict[str, Any] = {
     "metrics_access_after": "owner_only",
     "start_date": "2026-03-01",
     "end_date": "2026-03-31",
+    "started_at": "2026-03-01T09:12:00Z",
     "data_license_id": None,
     "effective_license": _EXAMPLE_EFFECTIVE_LICENSE,
     "created_at": "2026-02-01T12:00:00Z",
@@ -423,6 +424,13 @@ class EvaluationGroupResponse(BaseModel):
     )
     start_date: date | None = Field(default=None, description="Day the engagement opens; `null` on a partial draft.")
     end_date: date | None = Field(default=None, description="Day it closes, if scheduled.")
+    started_at: datetime | None = Field(
+        default=None,
+        description=(
+            "When the first conversation was created while the group was `published`; `null` until then. "
+            "A `published` group with no `started_at` has not started yet."
+        ),
+    )
     data_license_id: UUID | None = Field(
         default=None,
         description="Group-level data-license override (licence id); `null` inherits the platform default.",
@@ -454,6 +462,7 @@ class EvaluationGroupResponse(BaseModel):
             "organization_id": group.organization_id,
             "start_date": group.start_date,
             "end_date": group.end_date,
+            "started_at": group.started_at,
             "data_license_id": group.data_license_id,
             "effective_license": DataLicenseSummary.from_model(group.data_license or default_license),
             "created_at": group.created_at,
