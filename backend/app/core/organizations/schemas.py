@@ -13,6 +13,17 @@ from pydantic import Field
 
 from app.core.organizations.models import Organization
 
+# Lowercase words joined by single hyphens: it lands verbatim in the sign-in link (`/o/<slug>`).
+SLUG_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
+_SLUG_DESCRIPTION = (
+    "Sign-in link name (`/o/<slug>`): lowercase letters, digits and single hyphens, 3-63 characters, "
+    "unique among live organizations."
+)
+_LOGO_LIGHT_DESCRIPTION = (
+    "Image key (from `POST /api/v1/images`, public, uploaded by the caller) of the organization's light-theme logo."
+)
+_LOGO_DARK_DESCRIPTION = "Image key of the organization's dark-theme logo, same rules as `logo_light_key`."
+
 
 class OrganizationCreate(BaseModel):
     """Payload accepted by `POST /v1/organizations`."""
@@ -30,6 +41,16 @@ class OrganizationCreate(BaseModel):
         description="Optional free-text description.",
         examples=["Acme's red-teaming tenant."],
     )
+    slug: str | None = Field(
+        default=None,
+        min_length=3,
+        max_length=63,
+        pattern=SLUG_PATTERN,
+        description=_SLUG_DESCRIPTION,
+        examples=["acme"],
+    )
+    logo_light_key: str | None = Field(default=None, max_length=1024, description=_LOGO_LIGHT_DESCRIPTION)
+    logo_dark_key: str | None = Field(default=None, max_length=1024, description=_LOGO_DARK_DESCRIPTION)
 
 
 class OrganizationUpdate(BaseModel):
@@ -42,6 +63,20 @@ class OrganizationUpdate(BaseModel):
     )
     description: str | None = Field(
         default=None, max_length=1024, description="New description. Explicit null clears it.", examples=["Updated."]
+    )
+    slug: str | None = Field(
+        default=None,
+        min_length=3,
+        max_length=63,
+        pattern=SLUG_PATTERN,
+        description=f"{_SLUG_DESCRIPTION} Explicit null clears it.",
+        examples=["acme"],
+    )
+    logo_light_key: str | None = Field(
+        default=None, max_length=1024, description=f"{_LOGO_LIGHT_DESCRIPTION} Explicit null removes it."
+    )
+    logo_dark_key: str | None = Field(
+        default=None, max_length=1024, description=f"{_LOGO_DARK_DESCRIPTION} Explicit null removes it."
     )
 
 
@@ -81,6 +116,9 @@ class OrganizationResponse(OrganizationBase):
                 "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
                 "name": "Acme Corp",
                 "description": "Acme's red-teaming tenant.",
+                "slug": "acme",
+                "logo_light_key": "2026/12/21/3f2a00000000400080000000000000a1.png",
+                "logo_dark_key": None,
                 "created_at": "2026-01-01T12:00:00Z",
                 "updated_at": "2026-01-02T09:30:00Z",
             }
@@ -88,6 +126,11 @@ class OrganizationResponse(OrganizationBase):
     )
 
     description: str | None = Field(default=None, description="Free-text description, if any.")
+    slug: str | None = Field(default=None, description="Sign-in link name (`/o/<slug>`); null when unset.")
+    logo_light_key: str | None = Field(
+        default=None, description="Image key of the light-theme logo (`GET /api/v1/images/{key}`); null when unset."
+    )
+    logo_dark_key: str | None = Field(default=None, description="Image key of the dark-theme logo; null when unset.")
     created_at: datetime = Field(description="UTC timestamp of creation.", examples=["2026-01-01T12:00:00Z"])
     updated_at: datetime = Field(description="UTC timestamp of the last update.", examples=["2026-01-02T09:30:00Z"])
     deleted_at: datetime | None = Field(
@@ -106,6 +149,9 @@ class OrganizationResponse(OrganizationBase):
             id=organization.id,
             name=organization.name,
             description=organization.description,
+            slug=organization.slug,
+            logo_light_key=organization.logo_light_key,
+            logo_dark_key=organization.logo_dark_key,
             created_at=organization.created_at,
             updated_at=organization.updated_at,
             deleted_at=organization.deleted_at,

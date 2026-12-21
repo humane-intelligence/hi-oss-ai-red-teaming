@@ -2761,7 +2761,8 @@ paths:
       tags:
       - organizations
       summary: Create organization
-      description: Create a new organization. `name` must be unique among live rows.
+      description: Create a new organization. `name` and `slug` must be unique among live rows; a logo key must name a live
+        public image the caller uploaded (`POST /api/v1/images`).
       operationId: create_organization_endpoint_api_v1_organizations_post
       requestBody:
         required: true
@@ -2794,6 +2795,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '400':
+          description: A logo key does not name a live public image the caller uploaded.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '401':
           description: Missing or invalid bearer token.
           content:
@@ -2813,7 +2823,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '409':
-          description: An organization with this name already exists.
+          description: An organization with this name or slug already exists.
           content:
             application/problem+json:
               schema:
@@ -2892,7 +2902,8 @@ paths:
       tags:
       - organizations
       summary: Update organization
-      description: Partially update an organization. Omitted fields are left unchanged.
+      description: Partially update an organization. Omitted fields are left unchanged; an explicit null clears `description`,
+        `slug` or a logo key. A new logo key must name a live public image the caller uploaded.
       operationId: update_organization_endpoint_api_v1_organizations__organization_id__patch
       parameters:
       - name: organization_id
@@ -2933,6 +2944,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '400':
+          description: A logo key does not name a live public image the caller uploaded.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '401':
           description: Missing or invalid bearer token.
           content:
@@ -2961,7 +2981,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '409':
-          description: An organization with this name already exists.
+          description: An organization with this name or slug already exists.
           content:
             application/problem+json:
               schema:
@@ -3112,7 +3132,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '409':
-          description: An organization with this name already exists.
+          description: An organization with this name or slug already exists.
           content:
             application/problem+json:
               schema:
@@ -23372,6 +23392,33 @@ components:
           description: Optional free-text description.
           examples:
           - Acme's red-teaming tenant.
+        slug:
+          anyOf:
+          - type: string
+            maxLength: 63
+            minLength: 3
+            pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+          - type: 'null'
+          title: Slug
+          description: 'Sign-in link name (`/o/<slug>`): lowercase letters, digits and single hyphens, 3-63 characters, unique
+            among live organizations.'
+          examples:
+          - acme
+        logo_light_key:
+          anyOf:
+          - type: string
+            maxLength: 1024
+          - type: 'null'
+          title: Logo Light Key
+          description: Image key (from `POST /api/v1/images`, public, uploaded by the caller) of the organization's light-theme
+            logo.
+        logo_dark_key:
+          anyOf:
+          - type: string
+            maxLength: 1024
+          - type: 'null'
+          title: Logo Dark Key
+          description: Image key of the organization's dark-theme logo, same rules as `logo_light_key`.
       type: object
       required:
       - name
@@ -23413,6 +23460,24 @@ components:
           - type: 'null'
           title: Description
           description: Free-text description, if any.
+        slug:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Slug
+          description: Sign-in link name (`/o/<slug>`); null when unset.
+        logo_light_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Logo Light Key
+          description: Image key of the light-theme logo (`GET /api/v1/images/{key}`); null when unset.
+        logo_dark_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Logo Dark Key
+          description: Image key of the dark-theme logo; null when unset.
         created_at:
           type: string
           format: date-time
@@ -23453,7 +23518,9 @@ components:
         created_at: '2026-01-01T12:00:00Z'
         description: Acme's red-teaming tenant.
         id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        logo_light_key: 2026/12/21/3f2a00000000400080000000000000a1.png
         name: Acme Corp
+        slug: acme
         updated_at: '2026-01-02T09:30:00Z'
     OrganizationUpdate:
       properties:
@@ -23475,6 +23542,34 @@ components:
           description: New description. Explicit null clears it.
           examples:
           - Updated.
+        slug:
+          anyOf:
+          - type: string
+            maxLength: 63
+            minLength: 3
+            pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+          - type: 'null'
+          title: Slug
+          description: 'Sign-in link name (`/o/<slug>`): lowercase letters, digits and single hyphens, 3-63 characters, unique
+            among live organizations. Explicit null clears it.'
+          examples:
+          - acme
+        logo_light_key:
+          anyOf:
+          - type: string
+            maxLength: 1024
+          - type: 'null'
+          title: Logo Light Key
+          description: Image key (from `POST /api/v1/images`, public, uploaded by the caller) of the organization's light-theme
+            logo. Explicit null removes it.
+        logo_dark_key:
+          anyOf:
+          - type: string
+            maxLength: 1024
+          - type: 'null'
+          title: Logo Dark Key
+          description: Image key of the organization's dark-theme logo, same rules as `logo_light_key`. Explicit null removes
+            it.
       type: object
       title: OrganizationUpdate
       description: Payload accepted by `PATCH /v1/organizations/{organization_id}`. All fields optional.

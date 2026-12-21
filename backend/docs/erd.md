@@ -64,6 +64,9 @@ erDiagram
         deleted_by_id UUID
         name VARCHAR(255)
         description VARCHAR(1024)
+        slug VARCHAR(63)
+        logo_light_key VARCHAR(1024)
+        logo_dark_key VARCHAR(1024)
     }
     roles {
         id UUID PK

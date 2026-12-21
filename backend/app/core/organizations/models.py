@@ -19,7 +19,16 @@ class Organization(BaseModel, table=True):
             unique=True,
             postgresql_where=text("deleted_at IS NULL"),
         ),
+        Index(
+            "ix_organizations_slug",
+            "slug",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
     )
 
     name: str = Field(max_length=255, nullable=False)
     description: str | None = Field(default=None, max_length=1024)
+    slug: str | None = Field(default=None, max_length=63)
+    logo_light_key: str | None = Field(default=None, max_length=1024)
+    logo_dark_key: str | None = Field(default=None, max_length=1024)

@@ -28,6 +28,7 @@ from datetime import timedelta
 
 from celery import shared_task
 from sqlalchemy import select
+from sqlalchemy import union
 from sqlmodel import col
 
 from app.core.config import get_settings
@@ -36,6 +37,7 @@ from app.core.evaluations.models import Evaluation
 from app.core.logging import get_logger
 from app.core.media.models import MediaAsset
 from app.core.media.storage import get_media_storage
+from app.core.organizations.models import Organization
 from app.core.platform_settings.models import PlatformSettings
 from app.workers.session import session_scope
 
@@ -55,10 +57,17 @@ def reap_orphaned_media() -> dict[str, int]:
     referenced_covers = select(col(Evaluation.cover_image)).where(col(Evaluation.cover_image).is_not(None))
     # No-op while image_key is NOT NULL, but a NULL in a NOT IN subquery would collapse the reaper to zero rows.
     referenced_attachments = select(col(MessageImage.image_key)).where(col(MessageImage.image_key).is_not(None))
-    referenced_logos = (
-        select(col(PlatformSettings.logo_light_key))
-        .where(col(PlatformSettings.logo_light_key).is_not(None))
-        .union(select(col(PlatformSettings.logo_dark_key)).where(col(PlatformSettings.logo_dark_key).is_not(None)))
+    # Soft-deleted organizations included: a restore brings their logo back.
+    referenced_logos = union(
+        *(
+            select(col(column)).where(col(column).is_not(None))
+            for column in (
+                PlatformSettings.logo_light_key,
+                PlatformSettings.logo_dark_key,
+                Organization.logo_light_key,
+                Organization.logo_dark_key,
+            )
+        )
     )
     with session_scope() as session:
         orphans = list(
