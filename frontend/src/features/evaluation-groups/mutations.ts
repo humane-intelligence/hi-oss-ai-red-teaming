@@ -144,7 +144,7 @@ export function useFinishGroup(id: string) {
       ),
     onSuccess: () => {
       invalidate()
-      toast.success('Group finished')
+      toast.success('Group closed')
     },
   })
 }
