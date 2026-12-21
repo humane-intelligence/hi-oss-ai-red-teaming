@@ -26,7 +26,7 @@ from app.core.exceptions import NotFoundError
 from app.core.openapi import COMMON_ERROR_RESPONSES
 from app.core.openapi import TERMS_REFUSED
 from app.core.openapi import problem_response
-from app.core.organizations.schemas import OrganizationBase
+from app.core.organizations.schemas import OrganizationWithLogo
 from app.core.terms.models import TermsDocument
 from app.core.terms.schemas import TermsAccept
 from app.core.terms.schemas import TermsDocumentSummary
@@ -71,7 +71,7 @@ def _me_from_row(
         first_name=user.first_name,
         last_name=user.last_name,
         has_password=user.password is not None,
-        organization=OrganizationBase.from_optional_live(user.organization),
+        organization=OrganizationWithLogo.from_optional_live(user.organization),
         roles=RoleSummary.from_roles(user.roles),
         permissions=effective_permissions(user),
         consent_terms=user.accepted_terms_id is not None,

@@ -33,6 +33,7 @@ from app.core.openapi import problem_response
 from app.core.organizations.dependencies import OrganizationFiltersDep
 from app.core.organizations.filters import OrganizationOrderBy
 from app.core.organizations.models import Organization
+from app.core.organizations.schemas import OrganizationBrandingResponse
 from app.core.organizations.schemas import OrganizationCreate
 from app.core.organizations.schemas import OrganizationMemberAdd
 from app.core.organizations.schemas import OrganizationResponse
@@ -41,6 +42,7 @@ from app.core.organizations.services.organizations import OrganizationUpdateChan
 from app.core.organizations.services.organizations import assign_member
 from app.core.organizations.services.organizations import create_organization
 from app.core.organizations.services.organizations import get_organization
+from app.core.organizations.services.organizations import get_organization_by_slug
 from app.core.organizations.services.organizations import get_restorable_organization
 from app.core.organizations.services.organizations import list_organization_members
 from app.core.organizations.services.organizations import list_organizations
@@ -194,6 +196,38 @@ async def create_organization_endpoint(
     )
     response.headers["Location"] = f"/api/v1/organizations/{organization.id}"
     return OrganizationResponse.from_organization(organization)
+
+
+@router.get(
+    "/branding/{slug}",
+    response_model=OrganizationBrandingResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get an organization's sign-in branding",
+    description=(
+        "Unauthenticated: the name and logo the sign-in page at `/o/<slug>` shows. Only organizations "
+        "an admin gave a slug are reachable, and only their name and logo are disclosed."
+    ),
+    responses=COMMON_ERROR_RESPONSES
+    | {status.HTTP_404_NOT_FOUND: problem_response("No live organization uses this slug.")},
+)
+async def get_organization_branding_endpoint(
+    slug: str, db: DbSession, response: Response
+) -> OrganizationBrandingResponse:
+    """Read an organization's sign-in branding by slug.
+
+    ### Errors
+
+    * **404 Not Found** — no live organization uses `slug`.
+    """
+    # Anonymous and hit on every load of a branded sign-in page; same short shared cache as
+    # `/platform-settings/public`.
+    response.headers["Cache-Control"] = "public, max-age=30"
+    organization = await get_organization_by_slug(db, slug)
+    return OrganizationBrandingResponse(
+        name=organization.name,
+        logo_light_key=organization.logo_light_key,
+        logo_dark_key=organization.logo_dark_key,
+    )
 
 
 @router.get(

@@ -1530,6 +1530,38 @@
           "response": []
         },
         {
+          "name": "Get an organization's sign-in branding",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/organizations/branding/:slug",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organizations",
+                "branding",
+                ":slug"
+              ],
+              "variable": [
+                {
+                  "key": "slug",
+                  "value": "{{slug}}",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Unauthenticated: the name and logo the sign-in page at `/o/<slug>` shows. Only organizations an admin gave a slug are reachable, and only their name and logo are disclosed.\n\n**Auth** · 🔓 Public — no token required.\n\n**Path parameters**\n- `slug` (string, required)\n\n**Responses**\n\n| Status | Meaning |\n|---|---|\n| 200 | Successful Response |\n| 404 | No live organization uses this slug. |\n| 422 | Request failed validation. |\n| 500 | Unexpected server error. |\n\n_Generated from `docs/openapi.yaml` by `make postmandump` — do not hand-edit._",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Get organization",
           "request": {
             "method": "GET",

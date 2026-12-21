@@ -107,6 +107,52 @@ class OrganizationBase(BaseModel):
         return cls.from_organization(org) if org is not None else None
 
 
+class OrganizationWithLogo(OrganizationBase):
+    """`OrganizationBase` plus its logo — what a signed-in client needs to brand its own organization."""
+
+    logo_light_key: str | None = Field(
+        default=None, description="Image key of the light-theme logo (`GET /api/v1/images/{key}`); null when unset."
+    )
+    logo_dark_key: str | None = Field(default=None, description="Image key of the dark-theme logo; null when unset.")
+
+    @classmethod
+    def from_organization(cls, organization: Organization) -> OrganizationWithLogo:
+        """Project an `Organization` ORM row with its logo keys."""
+        return cls(
+            id=organization.id,
+            name=organization.name,
+            logo_light_key=organization.logo_light_key,
+            logo_dark_key=organization.logo_dark_key,
+        )
+
+    @classmethod
+    def from_optional_live(cls, organization: Organization | None) -> OrganizationWithLogo | None:
+        """Same soft-delete rule as `OrganizationBase.from_optional_live`."""
+        org = Organization.live(organization)
+        return cls.from_organization(org) if org is not None else None
+
+
+class OrganizationBrandingResponse(BaseModel):
+    """What the sign-in page at `/o/<slug>` shows, readable without a session."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "name": "Acme Corp",
+                "logo_light_key": "2026/12/21/3f2a00000000400080000000000000a1.png",
+                "logo_dark_key": None,
+            }
+        }
+    )
+
+    name: str = Field(description="Organization name.", examples=["Acme Corp"])
+    logo_light_key: str | None = Field(
+        description="Image key of the light-theme logo (`GET /api/v1/images/{key}`); null when unset. "
+        "A client shows the other theme's logo when only one is set."
+    )
+    logo_dark_key: str | None = Field(description="Image key of the dark-theme logo; null when unset.")
+
+
 class OrganizationResponse(OrganizationBase):
     """Public view of an `Organization` row."""
 

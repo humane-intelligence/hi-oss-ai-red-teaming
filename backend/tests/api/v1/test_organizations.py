@@ -502,7 +502,12 @@ async def test_me_reflects_assigned_organization(
     response = await auth_db_client.get("/api/v1/auth/me", headers=_auth(target))
 
     assert response.status_code == status.HTTP_200_OK
-    assert response.json()["organization"] == {"id": org["id"], "name": "Org"}
+    assert response.json()["organization"] == {
+        "id": org["id"],
+        "name": "Org",
+        "logo_light_key": None,
+        "logo_dark_key": None,
+    }
 
 
 @pytest.mark.integration
@@ -636,3 +641,57 @@ async def test_another_admin_saves_around_a_logo_they_did_not_upload(
 
     assert response.status_code == status.HTTP_200_OK
     assert response.json()["logo_light_key"] == logo.key
+
+
+@pytest.mark.integration
+async def test_branding_by_slug_needs_no_session(
+    auth_db_client: AsyncClient, admin: User, db_session: AsyncSession
+) -> None:
+    logo = await _image(db_session, admin)
+    await auth_db_client.post(
+        "/api/v1/organizations",
+        json={"name": "UN", "slug": "un-office", "logo_light_key": logo.key},
+        headers=_auth(admin),
+    )
+
+    response = await auth_db_client.get("/api/v1/organizations/branding/un-office")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {"name": "UN", "logo_light_key": logo.key, "logo_dark_key": None}
+    assert response.headers["Cache-Control"] == "public, max-age=30"
+
+
+@pytest.mark.integration
+async def test_branding_404s_for_an_unknown_or_deleted_organizations_slug(
+    auth_db_client: AsyncClient, admin: User
+) -> None:
+    org = (
+        await auth_db_client.post("/api/v1/organizations", json={"name": "Gone", "slug": "gone"}, headers=_auth(admin))
+    ).json()
+    await auth_db_client.delete(f"/api/v1/organizations/{org['id']}", headers=_auth(admin))
+
+    deleted = await auth_db_client.get("/api/v1/organizations/branding/gone")
+    unknown = await auth_db_client.get("/api/v1/organizations/branding/never")
+
+    assert deleted.status_code == status.HTTP_404_NOT_FOUND
+    assert unknown.status_code == status.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.integration
+async def test_me_carries_the_organizations_logo(
+    auth_db_client: AsyncClient, admin: User, db_session: AsyncSession
+) -> None:
+    logo = await _image(db_session, admin)
+    org = (
+        await auth_db_client.post(
+            "/api/v1/organizations", json={"name": "UN", "logo_dark_key": logo.key}, headers=_auth(admin)
+        )
+    ).json()
+    member = await _user(db_session, email="un-participant@example.com", permissions=[])
+    await auth_db_client.post(
+        f"/api/v1/organizations/{org['id']}/members", json={"user_id": str(member.id)}, headers=_auth(admin)
+    )
+
+    response = await auth_db_client.get("/api/v1/auth/me", headers=_auth(member))
+
+    assert response.json()["organization"]["logo_dark_key"] == logo.key

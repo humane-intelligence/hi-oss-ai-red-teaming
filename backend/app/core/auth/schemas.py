@@ -24,6 +24,7 @@ from app.core.auth.services.tokens import project_expired
 from app.core.bulk import BulkRequest
 from app.core.bulk import BulkRow
 from app.core.organizations.schemas import OrganizationBase
+from app.core.organizations.schemas import OrganizationWithLogo
 from app.core.terms.schemas import TermsDocumentSummary
 
 if TYPE_CHECKING:
@@ -106,10 +107,10 @@ class MeResponse(BaseModel):
         ),
         examples=[False],
     )
-    organization: OrganizationBase | None = Field(
+    organization: OrganizationWithLogo | None = Field(
         default=None,
         description=(
-            "Organization the caller belongs to, resolved live from the database. "
+            "Organization the caller belongs to, with its logo, resolved live from the database. "
             "Null when orgless or when the organization has been deleted."
         ),
     )

@@ -2831,6 +2831,55 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /api/v1/organizations/branding/{slug}:
+    get:
+      tags:
+      - organizations
+      summary: Get an organization's sign-in branding
+      description: 'Unauthenticated: the name and logo the sign-in page at `/o/<slug>` shows. Only organizations an admin
+        gave a slug are reachable, and only their name and logo are disclosed.'
+      operationId: get_organization_branding_endpoint_api_v1_organizations_branding__slug__get
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Slug
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationBrandingResponse'
+        '422':
+          description: Request failed validation.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Unexpected server error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: No live organization uses this slug.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /api/v1/organizations/{organization_id}:
     get:
       tags:
@@ -22207,10 +22256,10 @@ components:
           - false
         organization:
           anyOf:
-          - $ref: '#/components/schemas/OrganizationBase'
+          - $ref: '#/components/schemas/OrganizationWithLogo'
           - type: 'null'
-          description: Organization the caller belongs to, resolved live from the database. Null when orgless or when the
-            organization has been deleted.
+          description: Organization the caller belongs to, with its logo, resolved live from the database. Null when orgless
+            or when the organization has been deleted.
         roles:
           items:
             $ref: '#/components/schemas/RoleSummary'
@@ -23374,6 +23423,37 @@ components:
       example:
         id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
         name: Acme Corp
+    OrganizationBrandingResponse:
+      properties:
+        name:
+          type: string
+          title: Name
+          description: Organization name.
+          examples:
+          - Acme Corp
+        logo_light_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Logo Light Key
+          description: Image key of the light-theme logo (`GET /api/v1/images/{key}`); null when unset. A client shows the
+            other theme's logo when only one is set.
+        logo_dark_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Logo Dark Key
+          description: Image key of the dark-theme logo; null when unset.
+      type: object
+      required:
+      - name
+      - logo_light_key
+      - logo_dark_key
+      title: OrganizationBrandingResponse
+      description: What the sign-in page at `/o/<slug>` shows, readable without a session.
+      example:
+        logo_light_key: 2026/12/21/3f2a00000000400080000000000000a1.png
+        name: Acme Corp
     OrganizationCreate:
       properties:
         name:
@@ -23575,6 +23655,40 @@ components:
       description: Payload accepted by `PATCH /v1/organizations/{organization_id}`. All fields optional.
       example:
         name: Acme Corporation
+    OrganizationWithLogo:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Server-assigned organization identifier.
+        name:
+          type: string
+          title: Name
+          description: Organization name.
+          examples:
+          - Acme Corp
+        logo_light_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Logo Light Key
+          description: Image key of the light-theme logo (`GET /api/v1/images/{key}`); null when unset.
+        logo_dark_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Logo Dark Key
+          description: Image key of the dark-theme logo; null when unset.
+      type: object
+      required:
+      - id
+      - name
+      title: OrganizationWithLogo
+      description: '`OrganizationBase` plus its logo — what a signed-in client needs to brand its own organization.'
+      example:
+        id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        name: Acme Corp
     Page_AiModelResponse_:
       properties:
         items:

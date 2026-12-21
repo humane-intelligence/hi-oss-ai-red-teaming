@@ -89,6 +89,8 @@ _PUBLIC_ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/v1/auth/password-resets/confirm"),
         # Anonymous-safe settings subset for the login/registration screens (signup_enabled).
         ("GET", "/api/v1/platform-settings/public"),
+        # Name + logo for the branded sign-in page (`/o/<slug>`), shown before anyone signs in.
+        ("GET", "/api/v1/organizations/branding/{slug}"),
         # The registration screen has to show the terms before an account exists, and legal text
         # the platform asks the public to accept is public by nature.
         ("GET", "/api/v1/terms/current"),

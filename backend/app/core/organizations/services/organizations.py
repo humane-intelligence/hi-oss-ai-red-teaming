@@ -100,6 +100,19 @@ async def get_organization(session: AsyncSession, organization_id: UUID, *, for_
     return organization
 
 
+async def get_organization_by_slug(session: AsyncSession, slug: str) -> Organization:
+    """Fetch one live `Organization` by its sign-in slug.
+
+    Raises:
+        NotFoundError: If no live row has ``slug``.
+    """
+    statement = Organization.live_select().where(col(Organization.slug) == slug)
+    organization = (await session.execute(statement)).scalar_one_or_none()
+    if organization is None:
+        raise NotFoundError(f"No organization uses the sign-in link {slug!r}.")
+    return organization
+
+
 def _apply_organization_filters(
     statement: Select[tuple[Organization]], filters: OrganizationFilters
 ) -> Select[tuple[Organization]]:
