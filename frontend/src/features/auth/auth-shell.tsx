@@ -43,16 +43,19 @@ const REVEAL_DEADLINE_MS = 5_000
 export function AuthShell({
   title,
   subtitle,
+  slug,
   children,
 }: {
   title: string
   subtitle?: string
+  // An organization's sign-in link (`/o/<slug>`): shows that organization's logo.
+  slug?: string
   // Optional: a purely transitional state (e.g. the OIDC callback while it
   // completes) is a title + subtitle with nothing to act on.
   children?: ReactNode
 }) {
   const { data: version, isPending: versionPending } = useVersion()
-  const logo = useClientLogo()
+  const logo = useClientLogo(slug)
   const hasLogo = !!(logo.light && logo.dark)
   const [logoReady, setLogoReady] = useState(false)
   const markLogoReady = useCallback(() => setLogoReady(true), [])

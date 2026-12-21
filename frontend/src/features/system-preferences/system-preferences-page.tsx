@@ -389,8 +389,8 @@ export function SystemPreferencesPage() {
                 {(
                   [
                     // Each preview sits on the background it will be shown on.
-                    ['logo_light_key', 'Light theme', logoLight, 'bg-white'],
-                    ['logo_dark_key', 'Dark theme', logoDark, 'bg-zinc-950'],
+                    ['logo_light_key', 'For light backgrounds', logoLight, 'bg-white'],
+                    ['logo_dark_key', 'For dark backgrounds', logoDark, 'bg-zinc-950'],
                   ] as const
                 ).map(([name, label, value, surface]) => (
                   <div key={name} className="space-y-1.5">
@@ -402,7 +402,7 @@ export function SystemPreferencesPage() {
                       onChange={(key) => setValue(name, key, { shouldDirty: true })}
                       onUploadingChange={trackUpload}
                       labelId={`${name}-label`}
-                      alt={`${label} logo`}
+                      alt={`Logo ${label.toLowerCase()}`}
                       noun="logo"
                       previewClassName="h-24 w-52 object-contain p-2"
                       surfaceClassName={surface}

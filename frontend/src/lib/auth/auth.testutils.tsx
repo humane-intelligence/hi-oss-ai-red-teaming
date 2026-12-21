@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { MeResponse, OrganizationBase, RoleSummary } from '@/lib/api/types'
+import type { MeResponse, OrganizationWithLogo, RoleSummary } from '@/lib/api/types'
 import { ExportsProvider } from '@/features/exports/exports-store'
 import { AuthContext, type AuthContextValue } from './auth-context'
 
@@ -16,7 +16,7 @@ type AuthOverrides = Partial<Omit<AuthContextValue, 'status' | 'user'>> & {
 export function authWrapper(
   permissions: string[],
   roles: RoleSummary[] = [],
-  organization: OrganizationBase | null = null,
+  organization: OrganizationWithLogo | null = null,
   { user: userOverrides, ...callbacks }: AuthOverrides = {},
 ) {
   const user: MeResponse = {

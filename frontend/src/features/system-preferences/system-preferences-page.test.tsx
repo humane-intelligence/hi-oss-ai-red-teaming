@@ -459,12 +459,12 @@ describe('SystemPreferencesPage — client logo', () => {
       return event.defaultPrevented
     }
 
-    await screen.findByRole('group', { name: 'Light theme' })
+    await screen.findByRole('group', { name: 'For light backgrounds' })
     expect(unload()).toBe(false)
     pickLightLogo()
 
     expect(unload()).toBe(true)
-    await screen.findByRole('img', { name: 'Light theme logo' })
+    await screen.findByRole('img', { name: 'Logo for light backgrounds' })
   })
 
   it('uploads a light-theme logo and saves only that key', async () => {
@@ -477,10 +477,10 @@ describe('SystemPreferencesPage — client logo', () => {
     const user = userEvent.setup()
     renderPage()
 
-    const light = within(await screen.findByRole('group', { name: 'Light theme' }))
+    const light = within(await screen.findByRole('group', { name: 'For light backgrounds' }))
     const input = document.querySelectorAll('input[type="file"]')[0] as HTMLInputElement
     await user.upload(input, new File(['x'], 'logo.png', { type: 'image/png' }))
-    expect(await light.findByRole('img', { name: 'Light theme logo' })).toHaveAttribute(
+    expect(await light.findByRole('img', { name: 'Logo for light backgrounds' })).toHaveAttribute(
       'src',
       `http://localhost/api/v1/images/${LOGO_KEY}`,
     )
@@ -493,8 +493,8 @@ describe('SystemPreferencesPage — client logo', () => {
     mockReads(settings({ logo_dark_key: LOGO_KEY }))
     renderPage()
 
-    const dark = within(await screen.findByRole('group', { name: 'Dark theme' }))
-    const preview = dark.getByRole('img', { name: 'Dark theme logo' })
+    const dark = within(await screen.findByRole('group', { name: 'For dark backgrounds' }))
+    const preview = dark.getByRole('img', { name: 'Logo for dark backgrounds' })
     expect(preview).toHaveClass('bg-zinc-950')
     act(() => {
       preview.dispatchEvent(new Event('error'))
@@ -511,7 +511,7 @@ describe('SystemPreferencesPage — client logo', () => {
     const user = userEvent.setup()
     renderPage()
 
-    const dark = within(await screen.findByRole('group', { name: 'Dark theme' }))
+    const dark = within(await screen.findByRole('group', { name: 'For dark backgrounds' }))
     await user.click(dark.getByRole('button', { name: 'Remove image' }))
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 

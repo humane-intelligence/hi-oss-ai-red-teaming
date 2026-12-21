@@ -7,6 +7,9 @@ import { MAX_INVITE_ROWS } from '@/lib/api/limits'
 import { ApiError } from '@/lib/api/problem'
 import { useBulkInvite } from './mutations'
 import { useRoles } from './queries'
+import { useOrganizations } from '@/features/organizations/queries'
+import { usePermissions } from '@/lib/auth/use-permissions'
+import { PlainSelect } from '@/components/ui/plain-select'
 import { BulkResultSummary } from './bulk-result-dialog'
 import { FormField } from '@/components/shared/form-field'
 import { Modal } from '@/components/ui/modal'
@@ -22,6 +25,8 @@ const rowSchema = z.object({
 })
 
 const schema = z.object({
+  // '' = leave membership alone; applies to every row.
+  organization_id: z.string(),
   rows: z
     .array(rowSchema)
     .min(1, 'Add at least one invitee')
@@ -181,7 +186,7 @@ function InviteForm({ onClose }: { onClose: () => void }) {
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { rows: [emptyRow()] },
+    defaultValues: { organization_id: '', rows: [emptyRow()] },
   })
   const { fields, append, remove, replace } = useFieldArray({ control, name: 'rows' })
   const [pasteOpen, setPasteOpen] = useState(false)
@@ -189,6 +194,14 @@ function InviteForm({ onClose }: { onClose: () => void }) {
   const [csvErrors, setCsvErrors] = useState<string[]>([])
   const csvInputRef = useRef<HTMLInputElement>(null)
   const { data: rolesData } = useRoles()
+  // Assigning members is admin-only server-side; without it the field would only produce 403 rows.
+  const canAssignOrg = usePermissions().has('organizations:manage_members')
+  const organizations = useOrganizations({
+    limit: 100,
+    offset: 0,
+    order_by: 'name',
+    enabled: canAssignOrg,
+  })
 
   const lastRoles = () => getValues('rows').at(-1)?.role_ids ?? []
 
@@ -224,7 +237,11 @@ function InviteForm({ onClose }: { onClose: () => void }) {
   const onSubmit = handleSubmit(async (values) => {
     const rows = values.rows.map((row, i) => ({
       row_key: String(i),
-      data: { email: row.email.trim().toLowerCase(), role_ids: row.role_ids },
+      data: {
+        email: row.email.trim().toLowerCase(),
+        role_ids: row.role_ids,
+        organization_id: values.organization_id || undefined,
+      },
     }))
     try {
       await bulk.mutateAsync({ rows, dry_run: false })
@@ -252,6 +269,25 @@ function InviteForm({ onClose }: { onClose: () => void }) {
         </>
       ) : (
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
+          {canAssignOrg && (
+            <FormField label="Organization (optional)" htmlFor="invite-organization">
+              <PlainSelect
+                id="invite-organization"
+                aria-describedby="invite-organization-hint"
+                {...register('organization_id')}
+              >
+                <option value="">No organization</option>
+                {(organizations.data?.items ?? []).map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </PlainSelect>
+              <p id="invite-organization-hint" className="text-muted-foreground mt-1 text-xs">
+                Every invitee joins it, and sees its logo once signed in.
+              </p>
+            </FormField>
+          )}
           <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
             {fields.map((field, i) => (
               <div key={field.id} className="space-y-2 rounded-md border p-3">

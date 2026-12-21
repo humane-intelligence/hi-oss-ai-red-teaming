@@ -228,6 +228,7 @@ export function useBulkInvite() {
       unwrap(await apiClient.POST('/api/v1/auth/invitations/bulk', { body })),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ['users'] })
+      qc.invalidateQueries({ queryKey: ['organization-members'] })
       const msg = `${data.succeeded} of ${data.total} invitations sent`
       if (data.failed > 0) toast.warning(`${msg}, ${data.failed} failed`)
       else toast.success(msg)

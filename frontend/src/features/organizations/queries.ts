@@ -133,3 +133,20 @@ export function useOrganizationMembers(organizationId: string) {
       ),
   })
 }
+
+// The sign-in page at `/o/<slug>` brands itself from this, before anyone signs in. An unknown slug
+// just falls back to the instance brand, so the miss is neither retried nor toasted.
+export function useOrganizationBranding(slug: string | undefined) {
+  return useQuery({
+    queryKey: ['organization-branding', slug],
+    enabled: !!slug,
+    retry: false,
+    meta: { suppressErrorToast: true },
+    queryFn: async () =>
+      unwrap(
+        await apiClient.GET('/api/v1/organizations/branding/{slug}', {
+          params: { path: { slug: slug ?? '' } },
+        }),
+      ),
+  })
+}

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '@/lib/auth/auth-context'
 import { ApiError } from '@/lib/api/problem'
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,7 @@ type FormValues = z.infer<typeof schema>
 export function LoginPage() {
   const auth = useAuth()
   const navigate = useNavigate()
+  const { slug } = useParams<{ slug?: string }>()
   const location = useLocation()
   const signupEnabled = useSignupEnabled()
   const [formError, setFormError] = useState<string | null>(null)
@@ -52,7 +53,7 @@ export function LoginPage() {
   })
 
   return (
-    <AuthShell title="Sign in to your account">
+    <AuthShell title="Sign in to your account" slug={slug}>
       <>
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
           <div className="space-y-1.5">
