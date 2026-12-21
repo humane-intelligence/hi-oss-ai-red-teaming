@@ -387,7 +387,7 @@ async def test_send_in_a_finished_group_returns_409_even_for_its_owner(
         response = await async_client_with_db.post(_url(conversation), json={"content": "one more"})
 
     assert response.status_code == status.HTTP_409_CONFLICT
-    assert "finished" in response.json()["detail"]
+    assert "group is closed" in response.json()["detail"]
 
 
 async def test_send_in_a_rejected_group_says_it_was_not_approved(
@@ -441,7 +441,7 @@ async def test_re_answering_in_a_finished_group_returns_409(
         response = await async_client_with_db.post(_url(conversation, f"/{assistant.id}/{operation}"), json=None)
 
     assert response.status_code == status.HTTP_409_CONFLICT
-    assert "finished" in response.json()["detail"]
+    assert "group is closed" in response.json()["detail"]
 
 
 async def test_a_replay_is_served_after_the_group_finished(

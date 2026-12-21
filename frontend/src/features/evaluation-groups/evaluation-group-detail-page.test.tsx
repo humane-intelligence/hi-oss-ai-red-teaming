@@ -140,6 +140,8 @@ describe('EvaluationGroupDetailPage — RBAC gates', () => {
     expect(screen.queryByRole('button', { name: /close group/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /reject/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /new evaluation/i })).toBeNull()
+    // The note tells an editor what to do next; a read-only member can't do it.
+    expect(screen.queryByText(/this evaluation is in preview mode/i)).toBeNull()
   })
 
   it('in-group update authority shows Edit + Publish even with no global permissions', async () => {

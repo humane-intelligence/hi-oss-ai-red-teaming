@@ -899,6 +899,20 @@ async def test_get_by_id_returns_public_and_own(async_client_with_db: AsyncClien
     assert response.json()["id"] == str(own.id)
 
 
+async def test_get_by_id_exposes_started_at(async_client_with_db: AsyncClient, db_session: AsyncSession) -> None:
+    reader = await make_role(db_session, ["evaluation_groups:read"])
+    caller = await _user(db_session, reader)
+    group = await _group(db_session, owner=caller, access_level=EvaluationGroupAccessLevel.INVITATION_ONLY)
+    group.started_at = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+    await db_session.flush()
+
+    with as_user(caller):
+        response = await async_client_with_db.get(f"/api/v1/evaluation-groups/{group.id}")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["started_at"] == "2026-12-01T09:00:00Z"
+
+
 async def test_get_by_id_hides_others_invitation_only(
     async_client_with_db: AsyncClient, db_session: AsyncSession
 ) -> None:

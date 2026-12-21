@@ -72,13 +72,16 @@ async def _started_at(db_session: AsyncSession, group: EvaluationGroup) -> datet
 
 async def test_first_conversation_in_a_published_group_starts_it(db_session: AsyncSession) -> None:
     group, evaluation, assignment, scenario = await _graph(db_session, PublicationStatus.PUBLISHED)
-    before = group.updated_at
+    # A value the transaction's now() can't produce, so an unpinned UPDATE would show.
+    last_edit = datetime(2020, 1, 1, tzinfo=UTC)
+    group.updated_at = last_edit
+    await db_session.flush()
 
     await _start_conversation_group(db_session, group, evaluation, assignment, scenario)
 
     assert await _started_at(db_session, group) is not None
-    # Participants starting is not an edit of the group.
-    assert group.updated_at == before
+    await db_session.refresh(group, attribute_names=["updated_at"])
+    assert group.updated_at == last_edit
 
 
 async def test_a_try_out_before_publishing_does_not_start_the_group(db_session: AsyncSession) -> None:
