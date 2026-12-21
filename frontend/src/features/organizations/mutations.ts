@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { apiClient } from '@/lib/api/client'
 import { unwrap } from '@/lib/api/fetcher'
 import { restorableFromHint } from '@/lib/restore/restore'
+import { useAuth } from '@/lib/auth/auth-context'
 import type { OrganizationCreate, OrganizationMemberAdd, OrganizationUpdate } from '@/lib/api/types'
 
 function useInvalidateOrganization() {
@@ -27,6 +28,7 @@ export function useCreateOrganization() {
 
 export function useUpdateOrganization(id: string) {
   const invalidate = useInvalidateOrganization()
+  const { user, updateUser } = useAuth()
   return useMutation({
     mutationFn: async (body: OrganizationUpdate) =>
       unwrap(
@@ -35,8 +37,13 @@ export function useUpdateOrganization(id: string) {
           body,
         }),
       ),
-    onSuccess: () => {
+    onSuccess: (org) => {
       invalidate(id)
+      // The menu logo reads the caller's organization from the held identity, which no invalidation reaches.
+      if (user?.organization?.id === id) {
+        const { name, logo_light_key, logo_dark_key } = org
+        updateUser({ ...user, organization: { id, name, logo_light_key, logo_dark_key } })
+      }
       toast.success('Organization updated')
     },
   })

@@ -1,6 +1,5 @@
 import { useContext } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
 import { AuthContext } from '@/lib/auth/auth-context'
 import { useOrganizationBranding } from '@/features/organizations/queries'
 import { apiClient } from '@/lib/api/client'
@@ -84,20 +83,25 @@ export function usePasswordPolicy(): { policy: PublicPasswordPolicyResponse; isP
 }
 
 // The client logo, one key per theme, each falling back to the other when only one is set. An
-// organization's logo wins over the instance's: on `/o/<slug>` the slug's organization, once signed
-// in the caller's own. `pending` lets a caller hold its slot instead of flashing the default brand.
-export function useClientLogo(): { pending: boolean; light?: string; dark?: string } {
+// organization's logo wins over the instance's: the sign-in link's organization (`slug`), once signed
+// in the caller's own. `pending` lets a caller hold its slot instead of flashing a logo it then swaps.
+export function useClientLogo(signInSlug?: string): {
+  pending: boolean
+  light?: string
+  dark?: string
+} {
   const instance = usePublicPlatformSettings()
   // Lowercased: the link is typed by hand, and slugs are lowercase only.
-  const slug = useParams<{ slug?: string }>().slug?.toLowerCase()
+  const slug = signInSlug?.toLowerCase()
   const branding = useOrganizationBranding(slug)
   // Read without `useAuth`, which throws outside a provider: the auth pages render without one in tests.
   const user = useContext(AuthContext)?.user
+  if (slug && branding.isPending) return { pending: true }
   const org = slug ? branding.data : user?.organization
   for (const source of [org, instance.data]) {
     const light = source?.logo_light_key ?? undefined
     const dark = source?.logo_dark_key ?? undefined
     if (light || dark) return { pending: false, light: light ?? dark, dark: dark ?? light }
   }
-  return { pending: instance.isPending || (!!slug && branding.isPending) }
+  return { pending: instance.isPending }
 }

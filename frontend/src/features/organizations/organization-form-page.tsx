@@ -150,9 +150,8 @@ export function OrganizationFormPage() {
             <div className="space-y-1.5">
               <p className="text-sm font-medium">Logo (optional)</p>
               <p className="text-muted-foreground text-xs">
-                Shown on its sign-in page and in the menu for its members, next to the platform
-                brand. PNG or WebP with a transparent background works best; with only one set, it
-                is used in both themes.
+                Shown on its sign-in page and in the menu for its members. PNG or WebP with a
+                transparent background works best; with only one set, it is used in both themes.
               </p>
               <div className="grid gap-4 pt-1 sm:grid-cols-2">
                 {(

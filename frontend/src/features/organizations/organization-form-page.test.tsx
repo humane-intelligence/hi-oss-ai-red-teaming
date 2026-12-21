@@ -25,9 +25,11 @@ const org: OrganizationResponse = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
-function renderAt(path: string) {
+function renderAt(
+  path: string,
+  Wrapper = authWrapper(['organizations:read', 'organizations:update']),
+) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const Wrapper = authWrapper(['organizations:read', 'organizations:update'])
   render(
     <Wrapper>
       <QueryClientProvider client={qc}>
@@ -154,6 +156,65 @@ describe('OrganizationFormPage', () => {
       logo_light_key: '2026/12/21/light.png',
       logo_dark_key: null,
     })
+  })
+  it('sends null for a cleared slug', async () => {
+    let body: Record<string, unknown> | null = null
+    server.use(
+      http.get(`http://localhost/api/v1/organizations/${ORG_ID}`, () => HttpResponse.json(org)),
+      http.patch(`http://localhost/api/v1/organizations/${ORG_ID}`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ ...org, slug: null })
+      }),
+      http.get(`http://localhost/api/v1/organizations/${ORG_ID}/members`, () =>
+        HttpResponse.json({ items: [], total: 0, limit: 100, offset: 0 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderAt(`/organizations/${ORG_ID}/edit`)
+
+    await user.clear(await screen.findByDisplayValue('un-office'))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(body).toMatchObject({ slug: null }))
+  })
+
+  it("refreshes the caller's own organization logo, which the menu shows", async () => {
+    const updateUser = vi.fn()
+    server.use(
+      http.get(`http://localhost/api/v1/organizations/${ORG_ID}`, () => HttpResponse.json(org)),
+      http.patch(`http://localhost/api/v1/organizations/${ORG_ID}`, () =>
+        HttpResponse.json({ ...org, logo_dark_key: '2026/12/22/dark.png' }),
+      ),
+      http.get(`http://localhost/api/v1/organizations/${ORG_ID}/members`, () =>
+        HttpResponse.json({ items: [], total: 0, limit: 100, offset: 0 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderAt(
+      `/organizations/${ORG_ID}/edit`,
+      authWrapper(
+        ['organizations:read', 'organizations:update'],
+        [],
+        { id: ORG_ID, name: 'UN Office', logo_light_key: null, logo_dark_key: null },
+        { updateUser },
+      ),
+    )
+
+    await screen.findByDisplayValue('UN Office')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(updateUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          organization: {
+            id: ORG_ID,
+            name: 'UN Office',
+            logo_light_key: '2026/12/21/light.png',
+            logo_dark_key: '2026/12/22/dark.png',
+          },
+        }),
+      ),
+    )
   })
 })
 
