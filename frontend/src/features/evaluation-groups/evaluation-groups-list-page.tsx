@@ -186,6 +186,7 @@ function GroupsContent() {
           value={view.filters.status}
           onChange={(v) => view.setFilter('status', v as PublicationStatus | '')}
           allLabel="All statuses"
+          className="sm:w-52"
           options={PUBLICATION_STATUSES.map((s) => ({
             value: s,
             label: STATUS_FILTER_LABELS[s] ?? sentenceCase(s),

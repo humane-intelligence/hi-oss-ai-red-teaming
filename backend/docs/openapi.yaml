@@ -20997,6 +20997,14 @@ components:
         effective_license:
           $ref: '#/components/schemas/DataLicenseSummary'
           description: Resolved licence — evaluation override, else the group's, else the platform default.
+        group_started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Group Started At
+          description: 'The parent group''s `started_at`: `null` until a conversation is created while the group is `published`.
+            A `published` evaluation of an unstarted group has not started yet.'
         rejection_reason:
           anyOf:
           - type: string

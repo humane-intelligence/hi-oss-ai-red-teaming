@@ -6968,6 +6968,11 @@ export interface components {
             /** @description Resolved licence — evaluation override, else the group's, else the platform default. */
             effective_license: components["schemas"]["DataLicenseSummary"];
             /**
+             * Group Started At
+             * @description The parent group's `started_at`: `null` until a conversation is created while the group is `published`. A `published` evaluation of an unstarted group has not started yet.
+             */
+            group_started_at?: string | null;
+            /**
              * Rejection Reason
              * @description Legacy: set only by the retired per-evaluation reject. A `rejected` evaluation is one whose group was rejected; the reason is the group's `rejection_reason`.
              */

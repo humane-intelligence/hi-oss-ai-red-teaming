@@ -1042,7 +1042,11 @@ describe('EvaluationDetailPage — in-group authority', () => {
 
 describe('EvaluationDetailPage — close and reopen', () => {
   const EDITOR = ['evaluations:read', 'evaluations:update', 'evaluation_groups:manage']
-  const running: EvaluationResponse = { ...baseEvaluation, status: 'published' }
+  const running: EvaluationResponse = {
+    ...baseEvaluation,
+    status: 'published',
+    group_started_at: '2026-12-01T09:00:00Z',
+  }
 
   it('closes a running evaluation after confirming', async () => {
     let posted = false

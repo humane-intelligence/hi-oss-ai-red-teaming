@@ -186,7 +186,10 @@ export function EvaluationDetailPage() {
                 <h1 className="font-display text-2xl font-semibold tracking-tight break-words">
                   {evaluation.title}
                 </h1>
-                <EvaluationStatusBadge status={evaluation.status} />
+                <EvaluationStatusBadge
+                  status={evaluation.status}
+                  groupStartedAt={evaluation.group_started_at}
+                />
                 {isRecentlyCreated(evaluation.created_at) && <NewTag />}
               </div>
               <EvaluationCover

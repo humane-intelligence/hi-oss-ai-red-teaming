@@ -64,7 +64,10 @@ const childColumns: Column<EvaluationResponse>[] = [
       </span>
     ),
   },
-  { header: 'Status', cell: (e) => <EvaluationStatusBadge status={e.status} /> },
+  {
+    header: 'Status',
+    cell: (e) => <EvaluationStatusBadge status={e.status} groupStartedAt={e.group_started_at} />,
+  },
   { header: 'Models', cell: (e) => e.models?.length ?? 0 },
 ]
 

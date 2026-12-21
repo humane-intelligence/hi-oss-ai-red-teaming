@@ -3,15 +3,23 @@ import { Badge } from '@/components/ui/badge'
 import { sentenceCase } from '@/lib/sentence-case'
 import type { EvaluationStatus } from '@/lib/api/types'
 
-// An evaluation is `published` while its group runs, which reads as "out" rather than "running".
-const LABELS: Partial<Record<EvaluationStatus, string>> = { published: 'In progress' }
-
-function evaluationStatusLabel(status: EvaluationStatus): string {
-  return LABELS[status] ?? sentenceCase(status)
+// Same words as the group: published reads "In progress" only once a participant started.
+function evaluationStatusLabel(
+  status: EvaluationStatus,
+  groupStartedAt: string | null | undefined,
+) {
+  if (status === 'published') return groupStartedAt ? 'In progress' : 'Published'
+  return sentenceCase(status)
 }
 
-export function EvaluationStatusBadge({ status }: { status: EvaluationStatus }) {
-  return <LifecycleBadge status={status} label={evaluationStatusLabel(status)} />
+export function EvaluationStatusBadge({
+  status,
+  groupStartedAt,
+}: {
+  status: EvaluationStatus
+  groupStartedAt?: string | null
+}) {
+  return <LifecycleBadge status={status} label={evaluationStatusLabel(status, groupStartedAt)} />
 }
 
 export function NewTag() {

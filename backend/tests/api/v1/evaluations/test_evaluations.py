@@ -1,5 +1,7 @@
 """Integration tests for the `/v1/evaluations` CRUD router."""
 
+from datetime import UTC
+from datetime import datetime
 from uuid import UUID
 from uuid import uuid4
 
@@ -338,6 +340,31 @@ async def test_get_evaluation_private_group_hidden_returns_404(
     )
 
     assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("path", ["detail", "list"])
+async def test_evaluation_carries_its_group_started_at(
+    auth_db_client: AsyncClient,
+    db_session: AsyncSession,
+    reader_role: Role,
+    path: str,
+) -> None:
+    group = await persist_evaluation_group(db_session, status=PublicationStatus.PUBLISHED)
+    group.started_at = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+    evaluation = Evaluation(title="t", description="d", evaluation_group_id=group.id, created_by_id=group.created_by_id)
+    db_session.add(evaluation)
+    await db_session.flush()
+    caller = await _caller(db_session, reader_role, email=f"started-{path}@example.com")
+    headers = {"Authorization": f"Bearer {_token(caller)}"}
+
+    if path == "detail":
+        body = (await auth_db_client.get(f"/api/v1/evaluations/{evaluation.id}", headers=headers)).json()
+    else:
+        params = {"evaluation_group_id": str(group.id)}
+        body = (await auth_db_client.get("/api/v1/evaluations", params=params, headers=headers)).json()["items"][0]
+
+    assert body["group_started_at"] == "2026-12-01T09:00:00Z"
 
 
 @pytest.mark.integration

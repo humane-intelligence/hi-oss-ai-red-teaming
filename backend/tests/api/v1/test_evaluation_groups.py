@@ -1290,6 +1290,7 @@ async def test_get_by_id_embeds_child_evaluations(async_client_with_db: AsyncCli
         "tags_restricted",
         "data_license_id",
         "effective_license",
+        "group_started_at",
         "rejection_reason",
         "models",
         "created_at",

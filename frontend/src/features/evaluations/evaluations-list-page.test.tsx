@@ -76,7 +76,7 @@ describe('EvaluationsListPage — status filter', () => {
       'Under review',
       'Rejected',
       'Approved',
-      'In progress',
+      'Published / In progress',
       'Completed',
     ])
   })
@@ -167,6 +167,7 @@ function oneEvaluationIn(
           tags_restricted: false,
           data_license_id: null,
           effective_license: null,
+          group_started_at: '2026-08-12T00:00:00Z',
           rejection_reason: null,
           models: [],
           created_at: createdAt,

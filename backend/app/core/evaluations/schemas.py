@@ -127,6 +127,7 @@ _EXAMPLE_EVALUATION_RESPONSE: dict[str, Any] = {
     "mask_models_enabled": True,
     "data_license_id": None,
     "effective_license": _EXAMPLE_EFFECTIVE_LICENSE,
+    "group_started_at": None,
     "rejection_reason": None,
     "models": [
         {
@@ -652,6 +653,13 @@ class EvaluationResponse(BaseModel):
     effective_license: DataLicenseSummary = Field(
         description="Resolved licence — evaluation override, else the group's, else the platform default.",
     )
+    group_started_at: datetime | None = Field(
+        default=None,
+        description=(
+            "The parent group's `started_at`: `null` until a conversation is created while the group is "
+            "`published`. A `published` evaluation of an unstarted group has not started yet."
+        ),
+    )
     rejection_reason: str | None = Field(
         default=None,
         description=(
@@ -673,7 +681,12 @@ class EvaluationResponse(BaseModel):
 
     @classmethod
     def from_model(
-        cls, evaluation: Evaluation, *, effective_license: DataLicense, unmask_models: bool = False
+        cls,
+        evaluation: Evaluation,
+        *,
+        effective_license: DataLicense,
+        group_started_at: datetime | None,
+        unmask_models: bool = False,
     ) -> EvaluationResponse:
         """Project an `Evaluation` ORM row (with loaded `models`) into the response shape.
 
@@ -699,6 +712,7 @@ class EvaluationResponse(BaseModel):
             tags_restricted=evaluation.tags_restricted,
             data_license_id=evaluation.data_license_id,
             effective_license=DataLicenseSummary.from_model(effective_license),
+            group_started_at=group_started_at,
             rejection_reason=evaluation.rejection_reason,
             models=[EvaluationAiModelView.from_assignment(a, masked=masked) for a in evaluation.models],
             created_at=evaluation.created_at,
@@ -789,7 +803,9 @@ class EvaluationGroupDetailResponse(EvaluationGroupResponse):
             publication_blockers=publication_blockers,
             evaluations=[
                 EvaluationResponse.from_model(
-                    e, effective_license=effective_license(e.data_license, group.data_license, default=default_license)
+                    e,
+                    effective_license=effective_license(e.data_license, group.data_license, default=default_license),
+                    group_started_at=group.started_at,
                 )
                 for e in group.evaluations
             ],
