@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Pencil, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { useOrganization, useOrganizationMembers } from './queries'
 import { useDeleteOrganization } from './mutations'
 import { MembersSection } from './members-section'
+import { signInUrl } from './sign-in-link'
 import { Breadcrumbs } from '@/components/shared/breadcrumbs'
 import { DetailSkeleton } from '@/components/shared/detail-skeleton'
 import { StatTile } from '@/components/shared/stat-tile'
@@ -14,6 +16,7 @@ import { REVERSIBLE_DELETE_NOTE } from '@/lib/restore/restore'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { usePermissions } from '@/lib/auth/use-permissions'
+import { copyText } from '@/lib/clipboard'
 
 export function OrganizationDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -99,6 +102,9 @@ export function OrganizationDetailPage() {
                 <CardContent>
                   <dl className="space-y-3">
                     <Field label="Description">{organization.description || '—'}</Field>
+                    <Field label="Sign-in link">
+                      {organization.slug ? <SignInLink slug={organization.slug} /> : '—'}
+                    </Field>
                     <Field label="Created">
                       {new Date(organization.created_at).toLocaleString()}
                     </Field>
@@ -126,5 +132,32 @@ export function OrganizationDetailPage() {
         </>
       )}
     </div>
+  )
+}
+
+function SignInLink({ slug }: { slug: string }) {
+  const url = signInUrl(slug)
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    try {
+      await copyText(url)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1200)
+    } catch {
+      toast.error('Could not copy to clipboard')
+    }
+  }
+  return (
+    <span className="flex items-center gap-1">
+      <span className="min-w-0 break-all">{url}</span>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label={copied ? 'Sign-in link copied' : 'Copy sign-in link'}
+        onClick={copy}
+      >
+        {copied ? <Check /> : <Copy />}
+      </Button>
+    </span>
   )
 }
