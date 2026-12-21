@@ -139,6 +139,14 @@ function refreshLabelsOnBadRequest(qc: QueryClient, error: unknown) {
 
 // The scenario is picked on this form, so it rides the mutate variables; the sibling
 // `useAddConversationToGroup` takes it as a hook arg because the group already fixes it.
+// The first conversation in a published group starts it, which relabels the group and its evaluations.
+function invalidateGroupStart(qc: QueryClient) {
+  qc.invalidateQueries({ queryKey: ['evaluation-groups'] })
+  qc.invalidateQueries({ queryKey: ['evaluation-group'] })
+  qc.invalidateQueries({ queryKey: ['evaluations'] })
+  qc.invalidateQueries({ queryKey: ['evaluation'] })
+}
+
 export function useCreateConversationGroup() {
   const qc = useQueryClient()
   return useMutation({
@@ -157,6 +165,7 @@ export function useCreateConversationGroup() {
       ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['conversation-groups'] })
+      invalidateGroupStart(qc)
       toast.success('Conversation started')
     },
     onError: (error) => refreshLabelsOnBadRequest(qc, error),
@@ -284,6 +293,7 @@ export function useAddConversationToGroup(scenarioId: string, groupId: string) {
       ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['conversation-groups'] })
+      invalidateGroupStart(qc)
       toast.success('Model added')
     },
     // A 409 means the group was prompted since this page loaded; refetching it locks Add model.

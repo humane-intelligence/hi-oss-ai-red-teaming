@@ -28,6 +28,7 @@ import { formatCalendarDate, formatDateTime } from '@/lib/format-date'
 import { Breadcrumbs } from '@/components/shared/breadcrumbs'
 import { GroupIdentityHeading } from './group-trail'
 import { PublicationStatusBadge } from './status-badge'
+import { PreviewNote } from './preview-note'
 import { EvaluationStatusBadge, NewTag } from '@/features/evaluations/status-badge'
 import { isRecentlyCreated } from '@/features/evaluations/recency'
 import { Field } from '@/components/shared/field'
@@ -230,6 +231,8 @@ export function EvaluationGroupDetailPage() {
                     {groupPerms.has('evaluation_groups:update') && group.status === 'published' && (
                       <Button
                         size="sm"
+                        variant="outline"
+                        className="text-destructive hover:text-destructive hover:bg-destructive/10"
                         disabled={finish.isPending}
                         onClick={() => setFinishOpen(true)}
                       >
@@ -305,10 +308,7 @@ export function EvaluationGroupDetailPage() {
             </div>
 
             {groupPerms.has('evaluation_groups:update') && group.status === 'approved' && (
-              <div className="bg-muted/50 rounded-md border px-4 py-3 text-sm">
-                This evaluation is in preview mode. Add and publish one evaluation in the group to
-                add participants.
-              </div>
+              <PreviewNote />
             )}
 
             {group.rejection_reason && (
