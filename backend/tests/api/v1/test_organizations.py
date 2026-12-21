@@ -695,3 +695,62 @@ async def test_me_carries_the_organizations_logo(
     response = await auth_db_client.get("/api/v1/auth/me", headers=_auth(member))
 
     assert response.json()["organization"]["logo_dark_key"] == logo.key
+
+
+@pytest.mark.integration
+async def test_update_slug_collision_names_the_field(auth_db_client: AsyncClient, admin: User) -> None:
+    headers = _auth(admin)
+    await auth_db_client.post("/api/v1/organizations", json={"name": "A", "slug": "taken"}, headers=headers)
+    other = (await auth_db_client.post("/api/v1/organizations", json={"name": "B"}, headers=headers)).json()
+
+    response = await auth_db_client.patch(
+        f"/api/v1/organizations/{other['id']}", json={"slug": "taken"}, headers=headers
+    )
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert [error["loc"] for error in response.json()["errors"]] == [["body", "slug"]]
+
+
+@pytest.mark.integration
+async def test_name_collision_still_names_the_name(auth_db_client: AsyncClient, admin: User) -> None:
+    headers = _auth(admin)
+    await auth_db_client.post("/api/v1/organizations", json={"name": "Dup", "slug": "first"}, headers=headers)
+
+    response = await auth_db_client.post(
+        "/api/v1/organizations", json={"name": "Dup", "slug": "second"}, headers=headers
+    )
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert [error["loc"] for error in response.json()["errors"]] == [["body", "name"]]
+
+
+@pytest.mark.integration
+async def test_restore_409s_when_a_live_org_took_its_slug(auth_db_client: AsyncClient, admin: User) -> None:
+    headers = _auth(admin)
+    created = (
+        await auth_db_client.post("/api/v1/organizations", json={"name": "Old", "slug": "client"}, headers=headers)
+    ).json()
+    await auth_db_client.delete(f"/api/v1/organizations/{created['id']}", headers=headers)
+    await auth_db_client.post("/api/v1/organizations", json={"name": "New", "slug": "client"}, headers=headers)
+
+    response = await auth_db_client.post(f"/api/v1/organizations/{created['id']}/restore", headers=headers)
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+
+
+@pytest.mark.integration
+async def test_update_refuses_a_null_name(auth_db_client: AsyncClient, admin: User) -> None:
+    org = (await auth_db_client.post("/api/v1/organizations", json={"name": "Org"}, headers=_auth(admin))).json()
+
+    response = await auth_db_client.patch(
+        f"/api/v1/organizations/{org['id']}", json={"name": None}, headers=_auth(admin)
+    )
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+
+
+@pytest.mark.integration
+async def test_branding_rejects_a_malformed_slug(auth_db_client: AsyncClient) -> None:
+    response = await auth_db_client.get("/api/v1/organizations/branding/Not_A_Slug")
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT

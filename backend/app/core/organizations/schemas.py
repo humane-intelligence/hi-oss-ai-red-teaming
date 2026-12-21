@@ -10,6 +10,7 @@ from uuid import UUID
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
+from pydantic import field_validator
 
 from app.core.organizations.models import Organization
 
@@ -59,7 +60,10 @@ class OrganizationUpdate(BaseModel):
     model_config = ConfigDict(json_schema_extra={"example": {"name": "Acme Corporation"}})
 
     name: str | None = Field(
-        default=None, max_length=255, description="New name. Omit to leave unchanged.", examples=["Acme Corporation"]
+        default=None,
+        max_length=255,
+        description="New name; must not be null. Omit to leave unchanged.",
+        examples=["Acme Corporation"],
     )
     description: str | None = Field(
         default=None, max_length=1024, description="New description. Explicit null clears it.", examples=["Updated."]
@@ -78,6 +82,14 @@ class OrganizationUpdate(BaseModel):
     logo_dark_key: str | None = Field(
         default=None, max_length=1024, description=f"{_LOGO_DARK_DESCRIPTION} Explicit null removes it."
     )
+
+    @field_validator("name")
+    @classmethod
+    def _name_not_null(cls, value: str | None) -> str:
+        # Omitted skips the validator; only an explicit null reaches here.
+        if value is None:
+            raise ValueError("must not be null; omit the field to leave it unchanged")
+        return value
 
 
 class OrganizationBase(BaseModel):

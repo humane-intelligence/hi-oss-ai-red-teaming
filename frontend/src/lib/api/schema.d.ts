@@ -9105,7 +9105,7 @@ export interface components {
         OrganizationUpdate: {
             /**
              * Name
-             * @description New name. Omit to leave unchanged.
+             * @description New name; must not be null. Omit to leave unchanged.
              * @example Acme Corporation
              */
             name?: string | null;

@@ -13,6 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
 
+from app.core.audit.enums import AuditAction
+from app.core.audit.models import AuditLog
 from app.core.auth.models import Invitation
 from app.core.auth.models import InvitationStatus
 from app.core.auth.models import Role
@@ -212,6 +214,83 @@ async def test_bulk_invite_puts_invitees_in_the_organization(
         select(User).where(col(User.email).in_(["un01@example.com", "un02@example.com"]))
     )
     assert {user.organization_id for user in invited} == {organization.id}
+
+
+@pytest.mark.integration
+async def test_bulk_invite_audits_the_organization_assignment(
+    auth_db_client: AsyncClient,
+    db_session: AsyncSession,
+    admin_user: User,
+    red_teamer_role: Role,
+    organization: Organization,
+) -> None:
+    await auth_db_client.post(
+        "/api/v1/auth/invitations/bulk",
+        json={
+            "rows": [
+                {
+                    "row_key": "a",
+                    "data": {
+                        "email": "un01@example.com",
+                        "role_ids": [str(red_teamer_role.id)],
+                        "organization_id": str(organization.id),
+                    },
+                },
+            ],
+        },
+        headers={"Authorization": f"Bearer {_token(admin_user)}"},
+    )
+
+    invitee = await db_session.scalar(select(User).where(col(User.email) == "un01@example.com"))
+    assert invitee is not None
+    row = await db_session.scalar(
+        select(AuditLog).where(
+            col(AuditLog.action) == AuditAction.ORGANIZATION_MEMBER_ADD, col(AuditLog.object_id) == invitee.id
+        )
+    )
+    assert row is not None
+    assert (row.actor_id, row.before, row.after) == (
+        admin_user.id,
+        {"organization_id": None},
+        {"organization_id": str(organization.id)},
+    )
+
+
+@pytest.mark.integration
+async def test_reinvite_with_another_organization_moves_the_invitee(
+    auth_db_client: AsyncClient,
+    db_session: AsyncSession,
+    admin_user: User,
+    red_teamer_role: Role,
+    organization: Organization,
+) -> None:
+    other = Organization(name="Other client")
+    db_session.add(other)
+    await db_session.flush()
+    headers = {"Authorization": f"Bearer {_token(admin_user)}"}
+
+    for org in (organization, other):
+        response = await auth_db_client.post(
+            "/api/v1/auth/invitations/bulk",
+            json={
+                "rows": [
+                    {
+                        "row_key": "a",
+                        "data": {
+                            "email": "un01@example.com",
+                            "role_ids": [str(red_teamer_role.id)],
+                            "organization_id": str(org.id),
+                        },
+                    },
+                ],
+            },
+            headers=headers,
+        )
+        assert response.json()["results"][0]["status"] == "ok"
+
+    invitee = await db_session.scalar(select(User).where(col(User.email) == "un01@example.com"))
+    assert invitee is not None
+    assert invitee.organization_id == other.id
 
 
 @pytest.mark.integration

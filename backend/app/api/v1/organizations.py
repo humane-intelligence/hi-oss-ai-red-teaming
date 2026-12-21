@@ -10,6 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter
 from fastapi import Depends
+from fastapi import Path
 from fastapi import Query
 from fastapi import Response
 from fastapi import status
@@ -33,6 +34,7 @@ from app.core.openapi import problem_response
 from app.core.organizations.dependencies import OrganizationFiltersDep
 from app.core.organizations.filters import OrganizationOrderBy
 from app.core.organizations.models import Organization
+from app.core.organizations.schemas import SLUG_PATTERN
 from app.core.organizations.schemas import OrganizationBrandingResponse
 from app.core.organizations.schemas import OrganizationCreate
 from app.core.organizations.schemas import OrganizationMemberAdd
@@ -211,7 +213,7 @@ async def create_organization_endpoint(
     | {status.HTTP_404_NOT_FOUND: problem_response("No live organization uses this slug.")},
 )
 async def get_organization_branding_endpoint(
-    slug: str, db: DbSession, response: Response
+    slug: Annotated[str, Path(max_length=63, pattern=SLUG_PATTERN)], db: DbSession, response: Response
 ) -> OrganizationBrandingResponse:
     """Read an organization's sign-in branding by slug.
 

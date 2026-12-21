@@ -2845,6 +2845,8 @@ paths:
         required: true
         schema:
           type: string
+          maxLength: 63
+          pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
           title: Slug
       responses:
         '200':
@@ -23620,7 +23622,7 @@ components:
             maxLength: 255
           - type: 'null'
           title: Name
-          description: New name. Omit to leave unchanged.
+          description: New name; must not be null. Omit to leave unchanged.
           examples:
           - Acme Corporation
         description:
