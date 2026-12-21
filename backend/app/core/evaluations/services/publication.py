@@ -45,7 +45,8 @@ _PUBLICATION_TRANSITIONS: dict[PublicationStatus, set[PublicationStatus]] = {
         PublicationStatus.NOT_APPROVED,
         PublicationStatus.CHANGES_REQUESTED,
     },
-    PublicationStatus.APPROVED: {PublicationStatus.PUBLISHED},
+    # Closing an approved group skips publishing: a preview nobody was let into ends here.
+    PublicationStatus.APPROVED: {PublicationStatus.PUBLISHED, PublicationStatus.INACTIVE},
     PublicationStatus.PUBLISHED: {PublicationStatus.INACTIVE},
 }
 
@@ -193,7 +194,7 @@ async def finish_evaluation_group(
     caller_id: UUID,
     can_manage: bool,
 ) -> tuple[EvaluationGroup, PublicationStatus]:
-    """Finish a `published` group, making the transition `published → inactive`.
+    """Finish a `published` or `approved` group, moving it to `inactive`.
 
     A pure state move — `end_date` stays the scheduled value, it is not stamped
     with the actual close. Authorization matches `publish_evaluation_group`.
@@ -201,7 +202,7 @@ async def finish_evaluation_group(
     Raises:
         NotFoundError: If no live group matches ``group_id`` visible to the caller.
         ForbiddenError: If the caller lacks write access to the group.
-        ConflictError: If the group is not `published`.
+        ConflictError: If the group is neither `published` nor `approved`.
     """
     group = await get_evaluation_group(session, group_id, caller_id=caller_id, can_manage=can_manage, for_update=True)
     await assert_group_write_access(

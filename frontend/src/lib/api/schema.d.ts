@@ -1566,7 +1566,7 @@ export interface paths {
         put?: never;
         /**
          * Finish evaluation group
-         * @description Move a `published` evaluation group to `inactive`. Authorized like the group edit: an in-group role granting `evaluation_groups:update` (the creator holds `owner` by default), or a holder of `evaluation_groups:manage`.
+         * @description Move a `published` (or not yet published, `approved`) evaluation group to `inactive`. Authorized like the group edit: an in-group role granting `evaluation_groups:update` (the creator holds `owner` by default), or a holder of `evaluation_groups:manage`.
          */
         post: operations["finish_evaluation_group_endpoint_api_v1_evaluation_groups__group_id__finish_post"];
         delete?: never;

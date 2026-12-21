@@ -689,7 +689,8 @@ async def publish_evaluation_group_endpoint(
     status_code=status.HTTP_200_OK,
     summary="Finish evaluation group",
     description=(
-        "Move a `published` evaluation group to `inactive`. Authorized like the group edit: "
+        "Move a `published` (or not yet published, `approved`) evaluation group to `inactive`. "
+        "Authorized like the group edit: "
         "an in-group role granting `evaluation_groups:update` (the creator holds `owner` by default), "
         "or a holder of `evaluation_groups:manage`."
     ),
@@ -707,7 +708,7 @@ async def finish_evaluation_group_endpoint(
     caller: Annotated[SessionUser, Depends(require_permission(Permission.EVALUATION_GROUPS_UPDATE))],
     db: DbSession,
 ) -> EvaluationGroupResponse:
-    """Finish a published evaluation group.
+    """Finish a published or approved evaluation group.
 
     A pure state move — `end_date` keeps its scheduled value. Authorization
     matches the publish endpoint (an in-group role granting
@@ -719,7 +720,7 @@ async def finish_evaluation_group_endpoint(
     * **401 Unauthorized** — bearer token missing/invalid.
     * **403 Forbidden** — caller lacks write access to a visible group.
     * **404 Not Found** — no such group, or it is not visible to the caller.
-    * **409 Conflict** — the group is not `published`.
+    * **409 Conflict** — the group is neither `published` nor `approved`.
     """
     can_manage = Permission.EVALUATION_GROUPS_MANAGE in caller.permissions
     group, previous_status = await finish_evaluation_group(db, group_id, caller_id=caller.id, can_manage=can_manage)
