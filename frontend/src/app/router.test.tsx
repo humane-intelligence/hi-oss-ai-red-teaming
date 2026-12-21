@@ -200,6 +200,35 @@ describe('/auth/callback placement in the real router', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
   })
+
+  it("serves the sign-in page at an organization's link without signing in", async () => {
+    server.use(
+      http.get('http://localhost/api/v1/organizations/branding/:slug', () =>
+        HttpResponse.json({ name: 'UN', logo_light_key: 'un.png', logo_dark_key: null }),
+      ),
+    )
+    const unauthenticated: AuthContextValue = {
+      status: 'unauthenticated',
+      user: null,
+      login: async () => {},
+      adoptSession: async () => {},
+      logout: () => {},
+      updateUser: () => {},
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    await router.navigate('/o/un-office')
+
+    render(
+      <QueryClientProvider client={client}>
+        <AuthContext.Provider value={unauthenticated}>
+          <RouterProvider router={router} />
+        </AuthContext.Provider>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('Sign in to your account')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/o/un-office')
+  })
 })
 
 describe('terms gate placement in the real router', () => {

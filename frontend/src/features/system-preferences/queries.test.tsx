@@ -3,8 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { delay, http, HttpResponse } from 'msw'
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, useIsFetching } from '@tanstack/react-query'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { server } from '@/test/msw/server'
-import { useConversationTagsEnabled } from './queries'
+import { publicSettingsHandler } from '@/test/msw/public-settings'
+import { authWrapper } from '@/lib/auth/auth.testutils'
+import type { OrganizationWithLogo } from '@/lib/api/types'
+import { useClientLogo, useConversationTagsEnabled } from './queries'
 
 const PUBLIC_URL = 'http://localhost/api/v1/platform-settings/public'
 
@@ -45,5 +49,76 @@ describe('useConversationTagsEnabled', () => {
     // Pending also reads as off, so wait for the failed read to settle before asserting.
     await waitFor(() => expect(served && result.current.fetching === 0).toBe(true))
     expect(result.current.enabled).toBe(false)
+  })
+})
+
+describe('useClientLogo', () => {
+  const instanceLogo = publicSettingsHandler({ logo_light_key: 'instance.png' })
+
+  function renderAt(path: string, organization: OrganizationWithLogo | null = null) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const Auth = authWrapper([], [], organization)
+    return renderHook(() => useClientLogo(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <Auth>
+          <QueryClientProvider client={client}>
+            <MemoryRouter initialEntries={[path]}>
+              <Routes>
+                <Route path="/o/:slug" element={children} />
+                <Route path="*" element={children} />
+              </Routes>
+            </MemoryRouter>
+          </QueryClientProvider>
+        </Auth>
+      ),
+    })
+  }
+
+  it("shows the slug's organization logo on its sign-in link, matched case-insensitively", async () => {
+    let requested = ''
+    server.use(
+      instanceLogo,
+      http.get('http://localhost/api/v1/organizations/branding/:slug', ({ params }) => {
+        requested = String(params.slug)
+        return HttpResponse.json({ name: 'UN', logo_light_key: null, logo_dark_key: 'un-dark.png' })
+      }),
+    )
+    const { result } = renderAt('/o/UN-Office')
+
+    await waitFor(() => expect(result.current.light).toBe('un-dark.png'))
+    expect(result.current.dark).toBe('un-dark.png')
+    expect(requested).toBe('un-office')
+  })
+
+  it('falls back to the instance logo for an unknown slug', async () => {
+    server.use(
+      instanceLogo,
+      http.get('http://localhost/api/v1/organizations/branding/:slug', () =>
+        HttpResponse.json({ title: 'Not Found', status: 404 }, { status: 404 }),
+      ),
+    )
+    const { result } = renderAt('/o/nobody')
+
+    await waitFor(() => expect(result.current.pending).toBe(false))
+    expect(result.current.light).toBe('instance.png')
+  })
+
+  it("shows the signed-in user's organization logo over the instance's", async () => {
+    server.use(instanceLogo)
+    const { result } = renderAt('/', {
+      id: 'org-1',
+      name: 'UN',
+      logo_light_key: 'un-light.png',
+      logo_dark_key: null,
+    })
+
+    expect(result.current).toEqual({ pending: false, light: 'un-light.png', dark: 'un-light.png' })
+  })
+
+  it('keeps the instance logo for an organization without one', async () => {
+    server.use(instanceLogo)
+    const { result } = renderAt('/', { id: 'org-1', name: 'Plain' })
+
+    await waitFor(() => expect(result.current.light).toBe('instance.png'))
   })
 })

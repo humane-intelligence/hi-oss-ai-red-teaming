@@ -1,4 +1,8 @@
+import { useContext } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useParams } from 'react-router-dom'
+import { AuthContext } from '@/lib/auth/auth-context'
+import { useOrganizationBranding } from '@/features/organizations/queries'
 import { apiClient } from '@/lib/api/client'
 import { unwrap } from '@/lib/api/fetcher'
 import type { PublicPasswordPolicyResponse, PublicPlatformSettingsResponse } from '@/lib/api/types'
@@ -79,11 +83,21 @@ export function usePasswordPolicy(): { policy: PublicPasswordPolicyResponse; isP
   }
 }
 
-// The instance's client logo, one key per theme, each falling back to the other when only one is
-// set. `pending` lets a caller hold its slot instead of flashing the default brand first.
+// The client logo, one key per theme, each falling back to the other when only one is set. An
+// organization's logo wins over the instance's: on `/o/<slug>` the slug's organization, once signed
+// in the caller's own. `pending` lets a caller hold its slot instead of flashing the default brand.
 export function useClientLogo(): { pending: boolean; light?: string; dark?: string } {
-  const query = usePublicPlatformSettings()
-  const light = query.data?.logo_light_key ?? undefined
-  const dark = query.data?.logo_dark_key ?? undefined
-  return { pending: query.isPending, light: light ?? dark, dark: dark ?? light }
+  const instance = usePublicPlatformSettings()
+  // Lowercased: the link is typed by hand, and slugs are lowercase only.
+  const slug = useParams<{ slug?: string }>().slug?.toLowerCase()
+  const branding = useOrganizationBranding(slug)
+  // Read without `useAuth`, which throws outside a provider: the auth pages render without one in tests.
+  const user = useContext(AuthContext)?.user
+  const org = slug ? branding.data : user?.organization
+  for (const source of [org, instance.data]) {
+    const light = source?.logo_light_key ?? undefined
+    const dark = source?.logo_dark_key ?? undefined
+    if (light || dark) return { pending: false, light: light ?? dark, dark: dark ?? light }
+  }
+  return { pending: instance.isPending || (!!slug && branding.isPending) }
 }

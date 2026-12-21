@@ -195,6 +195,8 @@ function ws(el: ReactElement) {
 // eslint-disable-next-line react-refresh/only-export-components
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  // An organization's branded sign-in page; the slug only picks the logo (`useClientLogo`).
+  { path: '/o/:slug', element: <LoginPage /> },
   { path: '/register', element: ws(<RegisterPage />) },
   { path: '/register/verify', element: ws(<VerifyEmailPage />) },
   { path: '/password-reset', element: ws(<PasswordResetRequestPage />) },
