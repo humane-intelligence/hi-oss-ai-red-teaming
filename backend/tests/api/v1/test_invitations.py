@@ -296,6 +296,7 @@ async def test_reinvite_with_another_organization_moves_the_invitee(
 @pytest.mark.integration
 async def test_bulk_invite_organization_needs_manage_members(
     auth_db_client: AsyncClient,
+    db_session: AsyncSession,
     owner_user: User,
     red_teamer_role: Role,
     organization: Organization,
@@ -304,6 +305,10 @@ async def test_bulk_invite_organization_needs_manage_members(
         "/api/v1/auth/invitations/bulk",
         json={
             "rows": [
+                {
+                    "row_key": "ok",
+                    "data": {"email": "plain@example.com", "role_ids": [str(red_teamer_role.id)]},
+                },
                 {
                     "row_key": "denied",
                     "data": {
@@ -317,9 +322,15 @@ async def test_bulk_invite_organization_needs_manage_members(
         headers={"Authorization": f"Bearer {_token(owner_user)}"},
     )
 
-    [row] = response.json()["results"]
-    assert row["status"] == "failed"
-    assert row["error"]["status"] == status.HTTP_403_FORBIDDEN
+    ok, denied = response.json()["results"]
+    assert ok["status"] == "ok"
+    assert denied["status"] == "failed"
+    assert denied["error"]["status"] == status.HTTP_403_FORBIDDEN
+    # The organization check runs before the invite, so a denied row leaves no account and no mail.
+    assert await db_session.scalar(select(User).where(col(User.email) == "rt@example.com")) is None
+    assert (
+        await db_session.scalar(select(OutboundEmail).where(col(OutboundEmail.recipient) == "rt@example.com")) is None
+    )
 
 
 @pytest.mark.integration

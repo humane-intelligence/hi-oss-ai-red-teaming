@@ -12,7 +12,8 @@ Two invariants:
 - A reference counts regardless of the referencing row's liveness — flags/reviews
   can still reach a soft-deleted conversation's transcript, so its images survive.
 - The consumer inventory is a convention, not a schema. Today: `Evaluation.cover_image`,
-  `MessageImage.image_key` and the client logos on `PlatformSettings`. A new column holding
+  `MessageImage.image_key`, the client logos on `PlatformSettings` and the logos on
+  `Organization` (soft-deleted ones included). A new column holding
   media keys MUST be added to the sweep below — otherwise the reaper deletes live images.
 
 Accepted race: a reference committed mid-sweep is invisible to the reaper's SELECT, so

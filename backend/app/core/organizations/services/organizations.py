@@ -60,8 +60,9 @@ _DUPLICATE_FIELD_BY_INDEX = {"ix_organizations_name": "name", "ix_organizations_
 def _unique_conflict(exc: IntegrityError) -> ConflictError:
     """Name the column that collided, with a field-addressable `errors[]` entry for the form.
 
-    Same mechanics as `_duplicate_conflict` in `ai_gateway/services/ai_models.py`: the index
-    name sits on the asyncpg error chained as `exc.orig.__cause__`, trusted only for sqlstate 23505.
+    Same detection as `_duplicate_conflict` in `ai_gateway/services/ai_models.py` (the index name
+    sits on the asyncpg error chained as `exc.orig.__cause__`, trusted only for sqlstate 23505),
+    but no generic 409 fallback.
 
     Raises:
         IntegrityError: Re-raised when it isn't a known unique violation, so it can't pass as a 409.
