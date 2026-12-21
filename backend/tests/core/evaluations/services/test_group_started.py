@@ -135,6 +135,35 @@ def _backfill_sql() -> TextClause:
     return script.get_revision("15e01b810656").module._BACKFILL
 
 
+async def _persist_conversation(
+    db_session: AsyncSession,
+    group: EvaluationGroup,
+    evaluation: Evaluation,
+    assignment: EvaluationAiModel,
+    scenario: Scenario,
+    created_at: datetime,
+) -> Conversation:
+    conversation_group = ConversationGroup(
+        user_id=group.created_by_id, evaluation_id=evaluation.id, name="g", scenario_id=scenario.id
+    )
+    db_session.add(conversation_group)
+    await db_session.flush()
+    conversation = Conversation(
+        user_id=group.created_by_id,
+        evaluation_id=evaluation.id,
+        evaluation_ai_model_id=assignment.id,
+        conversation_group_id=conversation_group.id,
+        scenario_id=scenario.id,
+        created_at=created_at,
+    )
+    db_session.add(conversation)
+    await db_session.flush()
+    return conversation
+
+
+_NINE = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+
+
 @pytest.mark.parametrize(
     ("status", "with_conversation", "started"),
     [
@@ -149,24 +178,30 @@ async def test_backfill_starts_published_groups_that_have_conversations(
 ) -> None:
     group, evaluation, assignment, scenario = await _graph(db_session, status)
     if with_conversation:
-        conversation_group = ConversationGroup(
-            user_id=group.created_by_id, evaluation_id=evaluation.id, name="g", scenario_id=scenario.id
-        )
-        db_session.add(conversation_group)
-        await db_session.flush()
-        db_session.add(
-            Conversation(
-                user_id=group.created_by_id,
-                evaluation_id=evaluation.id,
-                evaluation_ai_model_id=assignment.id,
-                conversation_group_id=conversation_group.id,
-                scenario_id=scenario.id,
-                created_at=datetime(2026, 12, 1, 9, 0, tzinfo=UTC),
-            )
-        )
-        await db_session.flush()
+        await _persist_conversation(db_session, group, evaluation, assignment, scenario, _NINE)
 
     await db_session.execute(_backfill_sql())
 
-    expected = datetime(2026, 12, 1, 9, 0, tzinfo=UTC) if started else None
-    assert await _started_at(db_session, group) == expected
+    assert await _started_at(db_session, group) == (_NINE if started else None)
+
+
+async def test_backfill_takes_the_earliest_conversation(db_session: AsyncSession) -> None:
+    group, evaluation, assignment, scenario = await _graph(db_session, PublicationStatus.PUBLISHED)
+    await _persist_conversation(db_session, group, evaluation, assignment, scenario, datetime(2026, 12, 2, tzinfo=UTC))
+    await _persist_conversation(db_session, group, evaluation, assignment, scenario, _NINE)
+
+    await db_session.execute(_backfill_sql())
+
+    assert await _started_at(db_session, group) == _NINE
+
+
+@pytest.mark.parametrize("deleted", ["conversation", "evaluation"])
+async def test_backfill_ignores_deleted_conversations_and_evaluations(db_session: AsyncSession, deleted: str) -> None:
+    group, evaluation, assignment, scenario = await _graph(db_session, PublicationStatus.PUBLISHED)
+    conversation = await _persist_conversation(db_session, group, evaluation, assignment, scenario, _NINE)
+    (conversation if deleted == "conversation" else evaluation).deleted_at = datetime.now(UTC)
+    await db_session.flush()
+
+    await db_session.execute(_backfill_sql())
+
+    assert await _started_at(db_session, group) is None

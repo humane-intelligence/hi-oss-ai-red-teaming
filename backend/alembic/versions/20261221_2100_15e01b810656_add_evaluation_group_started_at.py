@@ -26,7 +26,7 @@ _BACKFILL = sa.text(
         SELECT e.evaluation_group_id, min(c.created_at) AS created_at
         FROM conversations AS c
         JOIN evaluations AS e ON e.id = c.evaluation_id
-        WHERE c.deleted_at IS NULL
+        WHERE c.deleted_at IS NULL AND e.deleted_at IS NULL
         GROUP BY e.evaluation_group_id
     ) AS first
     WHERE g.id = first.evaluation_group_id AND g.status = 'published'

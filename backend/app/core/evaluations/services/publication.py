@@ -76,7 +76,8 @@ async def _save(session: AsyncSession, group: EvaluationGroup) -> EvaluationGrou
 async def mark_group_started(session: AsyncSession, evaluation_id: UUID) -> None:
     """Stamp `started_at` on the evaluation's group if it is `published` and not started yet.
 
-    Called on every conversation create. A try-out before publishing leaves the group unstarted, and
+    Called on every conversation create, before its insert, so the group is locked ahead of the
+    evaluation like everywhere else. A try-out before publishing leaves the group unstarted, and
     the `started_at IS NULL` guard makes the first writer win, so concurrent first conversations are
     harmless. `updated_at` is pinned: participants starting is not an edit of the group.
     """

@@ -301,6 +301,8 @@ async def create_conversation(  # noqa: PLR0913 — keyword-only args mirror the
         )
     await assert_tags_allowed(session, evaluation_id, tags or {})
     licence = await resolve_effective_license(session, evaluation_id)
+    # Before the insert: its FK locks the evaluation, and close/reopen lock group then evaluation.
+    await mark_group_started(session, evaluation_id)
     conversation = Conversation(
         user_id=user_id,
         evaluation_id=evaluation_id,
@@ -314,7 +316,6 @@ async def create_conversation(  # noqa: PLR0913 — keyword-only args mirror the
     )
     session.add(conversation)
     await session.flush()
-    await mark_group_started(session, evaluation_id)
     await session.refresh(conversation, attribute_names=["created_at", "updated_at", "turn_count"])
     return conversation
 

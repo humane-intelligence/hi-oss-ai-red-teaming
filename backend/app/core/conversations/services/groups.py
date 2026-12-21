@@ -291,6 +291,8 @@ async def create_conversation_group(
     for spec in models:
         await get_assignment(session, evaluation_id, spec.assignment_id)
     licence = await resolve_effective_license(session, evaluation_id)
+    # Before the inserts: their FKs lock the evaluation, and close/reopen lock group then evaluation.
+    await mark_group_started(session, evaluation_id)
 
     conversation_group = ConversationGroup(
         user_id=user_id,
@@ -316,7 +318,6 @@ async def create_conversation_group(
     ]
     session.add_all(conversations)
     await session.flush()
-    await mark_group_started(session, evaluation_id)
 
     await session.refresh(conversation_group, attribute_names=["created_at", "updated_at"])
     for conversation in conversations:
