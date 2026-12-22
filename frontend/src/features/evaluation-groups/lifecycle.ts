@@ -12,12 +12,12 @@ export function groupAcceptsEvaluations(status: PublicationStatus | undefined): 
 }
 
 // Why adding is blocked, phrased for the state: pre-approval groups can still get
-// there ("once approved"); rejected and finished are terminal — promising a future
+// there ("once approved"); rejected and closed are terminal — promising a future
 // approval would mislead.
 export function evaluationsBlockedHint(status: PublicationStatus | undefined): string {
   if (status === 'not_approved')
     return 'This group was not approved — evaluations cannot be added to it.'
-  if (status === 'inactive') return 'This group is finished — evaluations can no longer be added.'
+  if (status === 'inactive') return 'This group is closed — evaluations can no longer be added.'
   return 'Evaluations can be added once the group is approved.'
 }
 
@@ -35,7 +35,7 @@ export function mayEditEvaluation(
 
 // Mirrors the backend gate on starting and continuing conversations: a published group takes
 // prompts, an unpublished one only from whoever may edit the evaluation (to try a scenario out),
-// a finished group and a rejected or completed evaluation from nobody. `undefined` while either
+// a closed group and a rejected or completed evaluation from nobody. `undefined` while either
 // status is still unknown — a reason is only given for what is known to block.
 export function promptsBlockedReason(
   groupStatus: PublicationStatus | undefined,
@@ -44,7 +44,7 @@ export function promptsBlockedReason(
 ): string | undefined {
   if (groupStatus === undefined || evaluationStatus === undefined) return undefined
   if (groupStatus === 'inactive')
-    return 'This evaluation group is finished, so its conversations no longer take prompts.'
+    return 'This evaluation group is closed, so its conversations no longer take prompts.'
   if (groupStatus === 'not_approved')
     return 'This evaluation group was not approved, so its conversations take no prompts.'
   if (evaluationStatus === 'rejected' || evaluationStatus === 'completed')

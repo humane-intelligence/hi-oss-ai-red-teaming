@@ -578,6 +578,24 @@ async def resolve_effective_license(session: AsyncSession, evaluation_id: UUID) 
     return (await resolve_effective_licenses(session, [evaluation_id]))[evaluation_id]
 
 
+async def groups_started_at(session: AsyncSession, group_ids: Iterable[UUID]) -> dict[UUID, datetime | None]:
+    """Map each group id to its `started_at`, for evaluation projections that don't load the group."""
+    ids = set(group_ids)
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(col(EvaluationGroup.id), col(EvaluationGroup.started_at)).where(col(EvaluationGroup.id).in_(ids))
+    )
+    started: dict[UUID, datetime | None] = dict.fromkeys(ids)
+    started.update(rows.tuples().all())
+    return started
+
+
+async def group_started_at(session: AsyncSession, group_id: UUID) -> datetime | None:
+    """`started_at` of one group — scalar sugar over `groups_started_at`."""
+    return (await groups_started_at(session, [group_id]))[group_id]
+
+
 async def soft_delete_evaluation(session: AsyncSession, evaluation: Evaluation, *, by_id: UUID) -> Evaluation:
     """Mark ``evaluation`` as soft-deleted by stamping `deleted_at`."""
     evaluation.soft_delete(by_id)

@@ -593,7 +593,7 @@ async def test_masking_off_surfaces_real_model_fields(db_session: AsyncSession) 
 
     detail = await get_evaluation(db_session, evaluation.id, caller_id=uuid.uuid4())
     lic = await get_default_license(db_session)
-    view = EvaluationResponse.from_model(detail, effective_license=lic).models[0]
+    view = EvaluationResponse.from_model(detail, effective_license=lic, group_started_at=None).models[0]
 
     assert view.assignment_id == assignment.id
     assert view.name == model.name
@@ -615,7 +615,7 @@ async def test_masking_on_hides_model_identity(db_session: AsyncSession) -> None
 
     detail = await get_evaluation(db_session, evaluation.id, caller_id=uuid.uuid4())
     lic = await get_default_license(db_session)
-    view = EvaluationResponse.from_model(detail, effective_license=lic).models[0]
+    view = EvaluationResponse.from_model(detail, effective_license=lic, group_started_at=None).models[0]
 
     assert view.assignment_id == assignment.id
     assert view.name == "Model A"
@@ -643,7 +643,7 @@ async def test_view_withholds_effective_parameters_when_model_opts_out(db_sessio
 
     detail = await get_evaluation(db_session, evaluation.id, caller_id=uuid.uuid4())
     lic = await get_default_license(db_session)
-    view = EvaluationResponse.from_model(detail, effective_license=lic).models[0]
+    view = EvaluationResponse.from_model(detail, effective_license=lic, group_started_at=None).models[0]
 
     assert view.advanced_params_disabled is True
     assert view.effective_parameters == {}

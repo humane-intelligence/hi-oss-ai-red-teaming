@@ -67,6 +67,7 @@ def test_reaper_is_scheduled() -> None:
 # Reverse-FK order for per-test cleanup (sync commits are real, not rolled back).
 _CLEANUP_MODELS = (
     PlatformSettings,
+    Organization,
     MessageImage,
     Message,
     Turn,

@@ -249,7 +249,7 @@ async def test_publish_wrong_state_returns_409(async_client_with_db: AsyncClient
 
 async def test_finish_wrong_state_returns_409(async_client_with_db: AsyncClient, db_session: AsyncSession) -> None:
     owner = await _owner(db_session)
-    group = await persist_evaluation_group(db_session, created_by_id=owner.id, status=PublicationStatus.APPROVED)
+    group = await persist_evaluation_group(db_session, created_by_id=owner.id, status=PublicationStatus.DRAFT)
 
     with as_user(owner):
         response = await async_client_with_db.post(f"/api/v1/evaluation-groups/{group.id}/finish")

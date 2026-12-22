@@ -611,7 +611,7 @@ export function EvaluationGroupFormPage() {
                   </PlainSelect>
                 </FormField>
                 <FormField
-                  label="After finish"
+                  label="After close"
                   htmlFor="metrics_access_after"
                   error={formState.errors.metrics_access_after?.message}
                 >

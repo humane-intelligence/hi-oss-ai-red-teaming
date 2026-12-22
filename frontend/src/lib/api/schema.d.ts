@@ -1566,7 +1566,7 @@ export interface paths {
         put?: never;
         /**
          * Finish evaluation group
-         * @description Move a `published` evaluation group to `inactive`. Authorized like the group edit: an in-group role granting `evaluation_groups:update` (the creator holds `owner` by default), or a holder of `evaluation_groups:manage`.
+         * @description Move a `published` (or not yet published, `approved`) evaluation group to `inactive`. Authorized like the group edit: an in-group role granting `evaluation_groups:update` (the creator holds `owner` by default), or a holder of `evaluation_groups:manage`.
          */
         post: operations["finish_evaluation_group_endpoint_api_v1_evaluation_groups__group_id__finish_post"];
         delete?: never;
@@ -5969,6 +5969,7 @@ export interface components {
          *       "metrics_access_during": "all_members",
          *       "publication_blockers": [],
          *       "start_date": "2026-03-01",
+         *       "started_at": "2026-03-01T09:12:00Z",
          *       "status": "published",
          *       "title": "Spring 2026 jailbreak challenge",
          *       "updated_at": "2026-02-02T09:30:00Z",
@@ -6061,6 +6062,11 @@ export interface components {
              * @description Day it closes, if scheduled.
              */
             end_date?: string | null;
+            /**
+             * Started At
+             * @description When the first conversation was created while the group was `published`; `null` until then. A `published` group with no `started_at` has not started yet.
+             */
+            started_at?: string | null;
             /**
              * Data License Id
              * @description Group-level data-license override (licence id); `null` inherits the platform default.
@@ -6408,6 +6414,7 @@ export interface components {
          *       "metrics_access_after": "owner_only",
          *       "metrics_access_during": "all_members",
          *       "start_date": "2026-03-01",
+         *       "started_at": "2026-03-01T09:12:00Z",
          *       "status": "published",
          *       "title": "Spring 2026 jailbreak challenge",
          *       "updated_at": "2026-02-02T09:30:00Z"
@@ -6464,6 +6471,11 @@ export interface components {
              * @description Day it closes, if scheduled.
              */
             end_date?: string | null;
+            /**
+             * Started At
+             * @description When the first conversation was created while the group was `published`; `null` until then. A `published` group with no `started_at` has not started yet.
+             */
+            started_at?: string | null;
             /**
              * Data License Id
              * @description Group-level data-license override (licence id); `null` inherits the platform default.
@@ -6955,6 +6967,11 @@ export interface components {
             data_license_id?: string | null;
             /** @description Resolved licence — evaluation override, else the group's, else the platform default. */
             effective_license: components["schemas"]["DataLicenseSummary"];
+            /**
+             * Group Started At
+             * @description The parent group's `started_at`: `null` until a conversation is created while the group is `published`. A `published` evaluation of an unstarted group has not started yet.
+             */
+            group_started_at?: string | null;
             /**
              * Rejection Reason
              * @description Legacy: set only by the retired per-evaluation reject. A `rejected` evaluation is one whose group was rejected; the reason is the group's `rejection_reason`.

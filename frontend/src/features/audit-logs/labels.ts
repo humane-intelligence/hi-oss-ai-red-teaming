@@ -16,9 +16,16 @@ export const titleCase = (segment: string) =>
     )
     .join(' ')
 
+// The stored code keeps the old verb; the console calls the action Close group.
+const ACTION_LABELS: Record<string, string> = {
+  'evaluation_group.finish': 'Evaluation group · Close',
+}
+
 // 'evaluation_group.publish' -> 'Evaluation group · Publish'
 export function humanizeAction(code: string): string {
   if (!code) return ''
+  const label = ACTION_LABELS[code]
+  if (label) return label
   const [domain = '', ...rest] = code.split('.')
   const verb = rest.join('.')
   return verb ? `${titleCase(domain)} · ${titleCase(verb)}` : titleCase(domain)

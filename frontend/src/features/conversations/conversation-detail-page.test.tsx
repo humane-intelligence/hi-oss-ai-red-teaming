@@ -1562,7 +1562,7 @@ describe('ConversationDetailPage — composer warmup gate', () => {
 
     expect(
       await screen.findByText(
-        'This evaluation group is finished, so its conversations no longer take prompts.',
+        'This evaluation group is closed, so its conversations no longer take prompts.',
       ),
     ).toBeInTheDocument()
     // The server refuses the probe with a 409, which the badge would report as the model failing.

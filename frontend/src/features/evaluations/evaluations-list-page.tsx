@@ -14,6 +14,7 @@ import { DataTable, type Column } from '@/components/shared/data-table'
 import { Pagination } from '@/components/shared/pagination'
 import { Button } from '@/components/ui/button'
 import { FilterSelect } from '@/components/shared/filter-select'
+import { LifecycleBadge } from '@/components/shared/lifecycle-badge'
 import { usePermissions } from '@/lib/auth/use-permissions'
 import type { EvaluationResponse, EvaluationStatus } from '@/lib/api/types'
 
@@ -96,7 +97,7 @@ export function EvaluationsContent() {
       id: 'status',
       label: 'Status',
       header: 'Status',
-      cell: (e) => <EvaluationStatusBadge status={e.status} />,
+      cell: (e) => <EvaluationStatusBadge status={e.status} groupStartedAt={e.group_started_at} />,
       sortKey: 'status',
     },
     {
@@ -160,9 +161,15 @@ export function EvaluationsContent() {
           value={view.filters.status}
           onChange={(v) => view.setFilter('status', v as EvaluationStatus | '')}
           allLabel="All statuses"
+          className="sm:w-52"
           options={EVALUATION_STATUSES.map((s) => ({
             value: s,
-            label: <EvaluationStatusBadge status={s} />,
+            label:
+              s === 'published' ? (
+                <LifecycleBadge status={s} label="Published / In progress" />
+              ) : (
+                <EvaluationStatusBadge status={s} />
+              ),
           }))}
         />
         <ResetViewButton view={view} />

@@ -28,6 +28,7 @@ import { formatCalendarDate, formatDateTime } from '@/lib/format-date'
 import { Breadcrumbs } from '@/components/shared/breadcrumbs'
 import { GroupIdentityHeading } from './group-trail'
 import { PublicationStatusBadge } from './status-badge'
+import { PreviewNote } from './preview-note'
 import { EvaluationStatusBadge, NewTag } from '@/features/evaluations/status-badge'
 import { isRecentlyCreated } from '@/features/evaluations/recency'
 import { Field } from '@/components/shared/field'
@@ -64,7 +65,10 @@ const childColumns: Column<EvaluationResponse>[] = [
       </span>
     ),
   },
-  { header: 'Status', cell: (e) => <EvaluationStatusBadge status={e.status} /> },
+  {
+    header: 'Status',
+    cell: (e) => <EvaluationStatusBadge status={e.status} groupStartedAt={e.group_started_at} />,
+  },
   { header: 'Models', cell: (e) => e.models?.length ?? 0 },
 ]
 
@@ -181,7 +185,7 @@ export function EvaluationGroupDetailPage() {
                 />
                 <div className="flex flex-wrap items-center gap-3">
                   <GroupIdentityHeading groupId={group.id} />
-                  <PublicationStatusBadge status={group.status} />
+                  <PublicationStatusBadge status={group.status} startedAt={group.started_at} />
                   <Badge variant="outline">{sentenceCase(group.access_level)}</Badge>
                 </div>
                 <p className="text-muted-foreground font-mono text-xs">
@@ -227,15 +231,17 @@ export function EvaluationGroupDetailPage() {
                     {groupPerms.has('evaluation_groups:update') && group.status === 'published' && (
                       <Button
                         size="sm"
+                        variant="outline"
+                        className="text-destructive hover:text-destructive hover:bg-destructive/10"
                         disabled={finish.isPending}
                         onClick={() => setFinishOpen(true)}
                       >
-                        Finish
+                        Close group
                       </Button>
                     )}
                     {/* Primary for a non-member: the rest of `primary` needs
                         `evaluation_groups:update`, so without this a plain viewer faces an empty
-                        slot beside a kebab. A non-member who does hold that permission sees Finish
+                        slot beside a kebab. A non-member who does hold that permission sees Close group
                         and Join together, which is correct - they are different actions. */}
                     {canJoin && (
                       <Button size="sm" disabled={join.isPending} onClick={() => join.mutate()}>
@@ -262,6 +268,15 @@ export function EvaluationGroupDetailPage() {
                     when:
                       groupPerms.has('evaluation_groups:manage') &&
                       group.status === 'pending_approval',
+                  },
+                  {
+                    // Publish stays the primary action on an approved group; closing it is the rare way out.
+                    key: 'close',
+                    label: 'Close group',
+                    onSelect: () => setFinishOpen(true),
+                    destructive: true,
+                    disabled: finish.isPending,
+                    when: groupPerms.has('evaluation_groups:update') && group.status === 'approved',
                   },
                   {
                     key: 'duplicate',
@@ -291,6 +306,10 @@ export function EvaluationGroupDetailPage() {
                 ]}
               />
             </div>
+
+            {groupPerms.has('evaluation_groups:update') && group.status === 'approved' && (
+              <PreviewNote />
+            )}
 
             {group.rejection_reason && (
               <div className="border-destructive/40 bg-destructive/10 rounded-md border px-4 py-3 text-sm">
@@ -403,7 +422,7 @@ export function EvaluationGroupDetailPage() {
                       <Field label="Analytics (while active)">
                         {METRICS_ACCESS_LABELS[group.metrics_access_during]}
                       </Field>
-                      <Field label="Analytics (after finish)">
+                      <Field label="Analytics (after close)">
                         {METRICS_ACCESS_LABELS[group.metrics_access_after]}
                       </Field>
                       <Field label="Created">{formatDateTime(group.created_at)}</Field>
@@ -429,9 +448,9 @@ export function EvaluationGroupDetailPage() {
           <ConfirmDialog
             open={finishOpen}
             onOpenChange={setFinishOpen}
-            title="Finish group"
-            description={`No one can send prompts in this group's evaluations any more, and metrics switch to the "Analytics (after finish)" setting. This can't be undone.`}
-            confirmLabel="Finish"
+            title="Close group"
+            description={`This closes every evaluation in the group: no one can send prompts any more, and metrics switch to the "Analytics (after close)" setting. This can't be undone.`}
+            confirmLabel="Close group"
             destructive
             pending={finish.isPending}
             onConfirm={() => finish.mutate(undefined, { onSuccess: () => setFinishOpen(false) })}

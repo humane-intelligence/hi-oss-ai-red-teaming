@@ -128,7 +128,7 @@ function renderPage(permissions: string[] = [], entry = `/evaluation-groups/${GR
 }
 
 describe('EvaluationGroupDetailPage — RBAC gates', () => {
-  it('with in-group read only — no Edit, Publish, Finish, Reject, New evaluation', async () => {
+  it('with in-group read only — no Edit, Publish, Close group, Reject, New evaluation', async () => {
     server.use(...makeHandlers(withPerms(baseGroup, ['evaluation_groups:read'])))
     renderPage()
 
@@ -137,9 +137,11 @@ describe('EvaluationGroupDetailPage — RBAC gates', () => {
     )
     expect(screen.queryByRole('button', { name: /edit/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /publish/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: /finish/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /close group/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /reject/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /new evaluation/i })).toBeNull()
+    // The note tells an editor what to do next; a read-only member can't do it.
+    expect(screen.queryByText(/this evaluation is in preview mode/i)).toBeNull()
   })
 
   it('in-group update authority shows Edit + Publish even with no global permissions', async () => {
@@ -174,18 +176,18 @@ describe('EvaluationGroupDetailPage — RBAC gates', () => {
     expect(screen.queryByRole('button', { name: /new evaluation/i })).toBeNull()
   })
 
-  it('with in-group update + status=published — Finish visible, no Publish', async () => {
+  it('with in-group update + status=published — Close group visible, no Publish', async () => {
     server.use(...makeHandlers(withPerms(publishedGroup, ['evaluation_groups:update'])))
     renderPage()
 
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: 'Test group' })).toBeInTheDocument(),
     )
-    expect(screen.getByRole('button', { name: /finish/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /close group/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /publish/i })).toBeNull()
   })
 
-  it('finishes the group only after the confirmation', async () => {
+  it('closes the group only after the confirmation', async () => {
     let finishCalls = 0
     server.use(
       ...makeHandlers(withPerms(publishedGroup, ['evaluation_groups:update'])),
@@ -196,18 +198,47 @@ describe('EvaluationGroupDetailPage — RBAC gates', () => {
     )
     renderPage()
 
-    fireEvent.click(await screen.findByRole('button', { name: /finish/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /close group/i }))
     let dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(/can't be undone/i)).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: /cancel/i }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(finishCalls).toBe(0)
 
-    fireEvent.click(screen.getByRole('button', { name: /finish/i }))
+    fireEvent.click(screen.getByRole('button', { name: /close group/i }))
     dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Finish' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close group' }))
     await waitFor(() => expect(finishCalls).toBe(1))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('an approved group shows the preview note and can be closed without publishing', async () => {
+    let finishCalls = 0
+    server.use(
+      ...makeHandlers(withPerms(baseGroup, ['evaluation_groups:update'])),
+      http.post(`http://localhost/api/v1/evaluation-groups/${GROUP_ID}/finish`, () => {
+        finishCalls += 1
+        return HttpResponse.json({ ...baseGroup, status: 'inactive' })
+      }),
+    )
+    renderPage()
+
+    expect(await screen.findByText(/this evaluation is in preview mode/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /publish/i })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /close group/i }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close group' }))
+    await waitFor(() => expect(finishCalls).toBe(1))
+  })
+
+  it('shows no preview note once the group is published', async () => {
+    server.use(...makeHandlers(withPerms(publishedGroup, ['evaluation_groups:update'])))
+    renderPage()
+
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Test group' })).toBeInTheDocument(),
+    )
+    expect(screen.queryByText(/this evaluation is in preview mode/i)).toBeNull()
   })
 
   it('with update + manage + status=pending_approval — Approve, Request changes, Reject visible', async () => {
@@ -225,7 +256,7 @@ describe('EvaluationGroupDetailPage — RBAC gates', () => {
     expect(screen.getByRole('button', { name: /request changes/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^reject$/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /publish/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: /finish/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /close group/i })).toBeNull()
   })
 
   it('status=pending_approval with update but no manage — Approve visible, but not Request changes / Reject', async () => {
@@ -822,7 +853,7 @@ describe('EvaluationGroupDetailPage — analytics visibility details', () => {
 
     await waitFor(() => expect(screen.getByText('Analytics (while active)')).toBeInTheDocument())
     expect(screen.getByText('all members')).toBeInTheDocument()
-    expect(screen.getByText('Analytics (after finish)')).toBeInTheDocument()
+    expect(screen.getByText('Analytics (after close)')).toBeInTheDocument()
     expect(screen.getByText('everyone who can see the group')).toBeInTheDocument()
   })
 })

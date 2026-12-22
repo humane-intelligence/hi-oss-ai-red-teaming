@@ -101,9 +101,13 @@ ty: ## Run the ty type checker (also part of lint)
 deptry: ## Run deptry unused/missing-deps check (also part of lint)
 	uv run --no-sync deptry .
 
+# Advisories with no fixed release that don't reach our code; drop each once Dependabot bumps the package.
+# CVE-2026-137940: pillow ImageMath division, ImageMath unused here.
+PIP_AUDIT_IGNORE := CVE-2026-137940
+
 .PHONY: audit
 audit: ## Scan locked dependencies for known CVEs (pip-audit)
-	uv run --no-sync --with pip-audit pip-audit
+	uv run --no-sync --with pip-audit pip-audit $(addprefix --ignore-vuln ,$(PIP_AUDIT_IGNORE))
 
 .PHONY: format
 format: ## Run ruff format + ruff check --fix

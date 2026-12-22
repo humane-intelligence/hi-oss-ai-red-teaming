@@ -25,11 +25,11 @@ async def assert_accepts_prompts(
     A published group takes prompts from anyone who can reach it. Before publication only whoever
     may edit the evaluation does (`may_edit_evaluation`), so a scenario can be tried out before it
     goes live.
-    A finished group and a rejected or completed evaluation take none: what was recorded is the
+    A closed group and a rejected or completed evaluation take none: what was recorded is the
     result. A missing evaluation is left to the caller's own lookup, which owns the 404.
 
     Raises:
-        ConflictError: If the group is finished, the evaluation is closed, or the group is not
+        ConflictError: If the group is closed, the evaluation is closed, or the group is not
             published yet and the caller may not edit the evaluation.
     """
     row = (
@@ -43,7 +43,7 @@ async def assert_accepts_prompts(
         return
     group_status, evaluation_status = row
     if group_status is PublicationStatus.INACTIVE:
-        raise ConflictError("This evaluation group is finished, so its conversations no longer take prompts.")
+        raise ConflictError("This evaluation group is closed, so its conversations no longer take prompts.")
     if group_status is PublicationStatus.NOT_APPROVED:
         raise ConflictError("This evaluation group was not approved, so its conversations take no prompts.")
     if evaluation_status in _CLOSED_EVALUATION_STATUSES:

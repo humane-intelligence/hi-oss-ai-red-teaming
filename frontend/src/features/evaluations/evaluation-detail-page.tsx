@@ -32,6 +32,7 @@ import { ConversationsSection } from '@/features/conversations/conversations-sec
 import { StartConversationDialog } from '@/features/conversations/start-conversation-dialog'
 import { useEvaluationGroup } from '@/features/evaluation-groups/queries'
 import { GroupIdentity } from '@/features/evaluation-groups/group-trail'
+import { PreviewNote } from '@/features/evaluation-groups/preview-note'
 import {
   groupAcceptsEvaluations,
   mayEditEvaluation,
@@ -186,7 +187,10 @@ export function EvaluationDetailPage() {
                 <h1 className="font-display text-2xl font-semibold tracking-tight break-words">
                   {evaluation.title}
                 </h1>
-                <EvaluationStatusBadge status={evaluation.status} />
+                <EvaluationStatusBadge
+                  status={evaluation.status}
+                  groupStartedAt={evaluation.group_started_at}
+                />
                 {isRecentlyCreated(evaluation.created_at) && <NewTag />}
               </div>
               <EvaluationCover
@@ -195,6 +199,10 @@ export function EvaluationDetailPage() {
                 className="aspect-[3/2] w-full max-w-[300px]"
               />
             </div>
+
+            {group?.status === 'approved' && mayEditEvaluation(has, group.user_permissions) && (
+              <PreviewNote />
+            )}
 
             <Card>
               <CardContent className="pt-6">

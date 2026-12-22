@@ -119,15 +119,18 @@ async def test_publish_ignores_tombstoned_evaluation_without_scenario(db_session
     assert result.status is PublicationStatus.PUBLISHED
 
 
-async def test_finish_moves_published_to_inactive(db_session: AsyncSession) -> None:
-    group = await persist_evaluation_group(db_session, status=PublicationStatus.PUBLISHED)
+@pytest.mark.parametrize("status", [PublicationStatus.PUBLISHED, PublicationStatus.APPROVED])
+async def test_finish_moves_published_or_approved_to_inactive(
+    db_session: AsyncSession, status: PublicationStatus
+) -> None:
+    group = await persist_evaluation_group(db_session, status=status)
 
     result, previous_status = await finish_evaluation_group(
         db_session, group.id, caller_id=group.created_by_id, can_manage=False
     )
 
     assert result.status is PublicationStatus.INACTIVE
-    assert previous_status is PublicationStatus.PUBLISHED
+    assert previous_status is status
 
 
 async def test_reject_moves_pending_approval_to_not_approved_with_reason(db_session: AsyncSession) -> None:
@@ -151,7 +154,9 @@ async def test_publish_rejects_wrong_source_state(db_session: AsyncSession, stat
         await publish_evaluation_group(db_session, group.id, caller_id=group.created_by_id, can_manage=False)
 
 
-@pytest.mark.parametrize("status", [s for s in _ALL_STATES if s is not PublicationStatus.PUBLISHED])
+@pytest.mark.parametrize(
+    "status", [s for s in _ALL_STATES if s not in {PublicationStatus.PUBLISHED, PublicationStatus.APPROVED}]
+)
 async def test_finish_rejects_wrong_source_state(db_session: AsyncSession, status: PublicationStatus) -> None:
     group = await persist_evaluation_group(db_session, status=status)
 
@@ -321,6 +326,15 @@ async def test_finish_completes_evaluations_closed_or_not(db_session: AsyncSessi
     await finish_evaluation_group(db_session, group.id, caller_id=group.created_by_id, can_manage=False)
 
     assert await _statuses(db_session, running, closed) == [EvaluationStatus.COMPLETED] * 2
+
+
+async def test_finishing_an_approved_group_completes_its_evaluations(db_session: AsyncSession) -> None:
+    group = await persist_evaluation_group(db_session, status=PublicationStatus.APPROVED)
+    evaluation = await _persist_evaluation(db_session, group)
+
+    await finish_evaluation_group(db_session, group.id, caller_id=group.created_by_id, can_manage=False)
+
+    assert await _statuses(db_session, evaluation) == [EvaluationStatus.COMPLETED]
 
 
 async def test_approve_moves_evaluations_to_approved(db_session: AsyncSession) -> None:

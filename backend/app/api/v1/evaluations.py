@@ -62,6 +62,8 @@ from app.core.evaluations.services.evaluations import create_evaluation
 from app.core.evaluations.services.evaluations import duplicate_evaluation
 from app.core.evaluations.services.evaluations import get_evaluation
 from app.core.evaluations.services.evaluations import get_restorable_evaluation
+from app.core.evaluations.services.evaluations import group_started_at
+from app.core.evaluations.services.evaluations import groups_started_at
 from app.core.evaluations.services.evaluations import list_evaluations
 from app.core.evaluations.services.evaluations import may_edit_evaluation
 from app.core.evaluations.services.evaluations import resolve_effective_license
@@ -191,9 +193,14 @@ async def list_evaluations_endpoint(
         deleted_cutoff=restore_cutoff(settings),
     )
     licenses = await resolve_effective_licenses(db, [evaluation.id for evaluation in evaluations])
+    started = await groups_started_at(db, [evaluation.evaluation_group_id for evaluation in evaluations])
     return Page[EvaluationResponse](
         items=[
-            EvaluationResponse.from_model(evaluation, effective_license=licenses[evaluation.id])
+            EvaluationResponse.from_model(
+                evaluation,
+                effective_license=licenses[evaluation.id],
+                group_started_at=started[evaluation.evaluation_group_id],
+            )
             for evaluation in evaluations
         ],
         total=total,
@@ -272,7 +279,9 @@ async def create_evaluation_endpoint(
     )
     response.headers["Location"] = f"/api/v1/evaluations/{evaluation.id}"
     return EvaluationResponse.from_model(
-        evaluation, effective_license=await resolve_effective_license(db, evaluation.id)
+        evaluation,
+        effective_license=await resolve_effective_license(db, evaluation.id),
+        group_started_at=await group_started_at(db, evaluation.evaluation_group_id),
     )
 
 
@@ -350,7 +359,9 @@ async def duplicate_evaluation_endpoint(
     )
     response.headers["Location"] = f"/api/v1/evaluations/{evaluation.id}"
     return EvaluationResponse.from_model(
-        evaluation, effective_license=await resolve_effective_license(db, evaluation.id)
+        evaluation,
+        effective_license=await resolve_effective_license(db, evaluation.id),
+        group_started_at=await group_started_at(db, evaluation.evaluation_group_id),
     )
 
 
@@ -395,7 +406,10 @@ async def get_evaluation_endpoint(
         db, evaluation_id, caller_id=caller.id, permissions=caller.permissions
     )
     return EvaluationResponse.from_model(
-        evaluation, effective_license=await resolve_effective_license(db, evaluation.id), unmask_models=unmask
+        evaluation,
+        effective_license=await resolve_effective_license(db, evaluation.id),
+        group_started_at=await group_started_at(db, evaluation.evaluation_group_id),
+        unmask_models=unmask,
     )
 
 
@@ -457,7 +471,11 @@ async def update_evaluation_endpoint(
         before=diff_before,
         after=diff_after,
     )
-    return EvaluationResponse.from_model(updated, effective_license=await resolve_effective_license(db, updated.id))
+    return EvaluationResponse.from_model(
+        updated,
+        effective_license=await resolve_effective_license(db, updated.id),
+        group_started_at=await group_started_at(db, updated.evaluation_group_id),
+    )
 
 
 @router.delete(
@@ -1212,7 +1230,11 @@ async def restore_evaluation_endpoint(
     # response embeds every live assignment.
     with_models = await get_evaluation(db, evaluation_id, caller_id=caller.id, can_manage=can_manage)
     license_str = await resolve_effective_license(db, evaluation_id)
-    return EvaluationResponse.from_model(with_models, effective_license=license_str)
+    return EvaluationResponse.from_model(
+        with_models,
+        effective_license=license_str,
+        group_started_at=await group_started_at(db, with_models.evaluation_group_id),
+    )
 
 
 @router.post(
@@ -1331,7 +1353,9 @@ async def close_evaluation_endpoint(
         after={"status": str(evaluation.status)},
     )
     return EvaluationResponse.from_model(
-        evaluation, effective_license=await resolve_effective_license(db, evaluation.id)
+        evaluation,
+        effective_license=await resolve_effective_license(db, evaluation.id),
+        group_started_at=await group_started_at(db, evaluation.evaluation_group_id),
     )
 
 
@@ -1388,5 +1412,7 @@ async def reopen_evaluation_endpoint(
         after={"status": str(evaluation.status)},
     )
     return EvaluationResponse.from_model(
-        evaluation, effective_license=await resolve_effective_license(db, evaluation.id)
+        evaluation,
+        effective_license=await resolve_effective_license(db, evaluation.id),
+        group_started_at=await group_started_at(db, evaluation.evaluation_group_id),
     )

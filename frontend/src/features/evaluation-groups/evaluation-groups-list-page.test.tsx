@@ -168,7 +168,7 @@ describe('EvaluationGroupsListPage — status filter', () => {
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: /status/i })).toBeInTheDocument(),
     )
-    await chooseOption(user, /status/i, /^Published$/)
+    await chooseOption(user, /status/i, /^Published \/ In progress$/)
 
     await waitFor(() => {
       const withStatus = captured.find((u) => u.searchParams.get('status') === 'published')

@@ -728,7 +728,7 @@ describe('GroupCreatePage — a group not open for conversations', () => {
 
     expect(
       await screen.findByText(
-        'This evaluation group is finished, so its conversations no longer take prompts.',
+        'This evaluation group is closed, so its conversations no longer take prompts.',
       ),
     ).toBeInTheDocument()
     expect(screen.queryByLabelText('Model 1')).toBeNull()

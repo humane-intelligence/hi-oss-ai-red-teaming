@@ -42,6 +42,7 @@ from app.core.evaluations.models import EvaluationGroup
 from app.core.evaluations.services.assignments import get_assignment
 from app.core.evaluations.services.evaluations import get_evaluation
 from app.core.evaluations.services.evaluations import resolve_effective_license
+from app.core.evaluations.services.publication import mark_group_started
 from app.core.evaluations.services.scenarios import get_scenario
 from app.core.evaluations.services.tag_keys import assert_tags_allowed
 from app.core.exceptions import ConflictError
@@ -300,6 +301,8 @@ async def create_conversation(  # noqa: PLR0913 — keyword-only args mirror the
         )
     await assert_tags_allowed(session, evaluation_id, tags or {})
     licence = await resolve_effective_license(session, evaluation_id)
+    # Before the insert: its FK locks the evaluation, and close/reopen lock group then evaluation.
+    await mark_group_started(session, evaluation_id)
     conversation = Conversation(
         user_id=user_id,
         evaluation_id=evaluation_id,

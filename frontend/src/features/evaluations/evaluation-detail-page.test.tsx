@@ -1042,7 +1042,11 @@ describe('EvaluationDetailPage — in-group authority', () => {
 
 describe('EvaluationDetailPage — close and reopen', () => {
   const EDITOR = ['evaluations:read', 'evaluations:update', 'evaluation_groups:manage']
-  const running: EvaluationResponse = { ...baseEvaluation, status: 'published' }
+  const running: EvaluationResponse = {
+    ...baseEvaluation,
+    status: 'published',
+    group_started_at: '2026-12-01T09:00:00Z',
+  }
 
   it('closes a running evaluation after confirming', async () => {
     let posted = false
@@ -1088,6 +1092,20 @@ describe('EvaluationDetailPage — close and reopen', () => {
 
     await screen.findByRole('heading', { name: 'Test evaluation' })
     expect(screen.queryByRole('button', { name: /^close$/i })).toBeNull()
+  })
+
+  it('tells an editor the approved group is a preview', async () => {
+    server.use(...baseHandlers(baseEvaluation, 'Spring jailbreak', { status: 'approved' }))
+    renderPage(EDITOR)
+    expect(await screen.findByText(/this evaluation is in preview mode/i)).toBeInTheDocument()
+  })
+
+  it('shows no preview note once the group is published', async () => {
+    server.use(...baseHandlers(running, 'Spring jailbreak', { status: 'published' }))
+    renderPage(EDITOR)
+
+    await screen.findByRole('heading', { name: 'Test evaluation' })
+    expect(screen.queryByText(/this evaluation is in preview mode/i)).toBeNull()
   })
 
   it('does not offer Reopen once the group has finished', async () => {

@@ -15,8 +15,11 @@ gates on `evaluation_groups:manage` alone (scope already lifted, no ownership ch
 so an owner can't bounce or reject their own group.
 """
 
+from datetime import UTC
+from datetime import datetime
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col
@@ -42,7 +45,8 @@ _PUBLICATION_TRANSITIONS: dict[PublicationStatus, set[PublicationStatus]] = {
         PublicationStatus.NOT_APPROVED,
         PublicationStatus.CHANGES_REQUESTED,
     },
-    PublicationStatus.APPROVED: {PublicationStatus.PUBLISHED},
+    # Closing an approved group skips publishing: a preview nobody was let into ends here.
+    PublicationStatus.APPROVED: {PublicationStatus.PUBLISHED, PublicationStatus.INACTIVE},
     PublicationStatus.PUBLISHED: {PublicationStatus.INACTIVE},
 }
 
@@ -67,6 +71,27 @@ async def _save(session: AsyncSession, group: EvaluationGroup) -> EvaluationGrou
     )
     await session.refresh(group, attribute_names=["updated_at"])
     return group
+
+
+async def mark_group_started(session: AsyncSession, evaluation_id: UUID) -> None:
+    """Stamp `started_at` on the evaluation's group if it is `published` and not started yet.
+
+    Called on every conversation create, before its insert, so the group is locked ahead of the
+    evaluation like everywhere else. A try-out before publishing leaves the group unstarted, and
+    the `started_at IS NULL` guard makes the first writer win, so concurrent first conversations are
+    harmless. `updated_at` is pinned: participants starting is not an edit of the group.
+    """
+    group_id = select(col(Evaluation.evaluation_group_id)).where(col(Evaluation.id) == evaluation_id)
+    await session.execute(
+        update(EvaluationGroup)
+        .where(
+            col(EvaluationGroup.id) == group_id.scalar_subquery(),
+            col(EvaluationGroup.status) == PublicationStatus.PUBLISHED,
+            col(EvaluationGroup.started_at).is_(None),
+        )
+        .values(started_at=datetime.now(UTC), updated_at=col(EvaluationGroup.updated_at))
+        .execution_options(synchronize_session=False)
+    )
 
 
 async def _notify_owner(
@@ -170,7 +195,7 @@ async def finish_evaluation_group(
     caller_id: UUID,
     can_manage: bool,
 ) -> tuple[EvaluationGroup, PublicationStatus]:
-    """Finish a `published` group, making the transition `published → inactive`.
+    """Finish a `published` or `approved` group, moving it to `inactive`.
 
     A pure state move — `end_date` stays the scheduled value, it is not stamped
     with the actual close. Authorization matches `publish_evaluation_group`.
@@ -178,7 +203,7 @@ async def finish_evaluation_group(
     Raises:
         NotFoundError: If no live group matches ``group_id`` visible to the caller.
         ForbiddenError: If the caller lacks write access to the group.
-        ConflictError: If the group is not `published`.
+        ConflictError: If the group is neither `published` nor `approved`.
     """
     group = await get_evaluation_group(session, group_id, caller_id=caller_id, can_manage=can_manage, for_update=True)
     await assert_group_write_access(

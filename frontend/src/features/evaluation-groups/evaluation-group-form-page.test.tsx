@@ -613,7 +613,7 @@ describe('EvaluationGroupFormPage — analytics visibility', () => {
   it('defaults both metrics-access selects to members_personal_metrics', async () => {
     renderAt('/evaluation-groups/new', '/evaluation-groups/new')
     const during = (await screen.findByLabelText('While active')) as HTMLSelectElement
-    const after = screen.getByLabelText('After finish') as HTMLSelectElement
+    const after = screen.getByLabelText('After close') as HTMLSelectElement
     expect(during.value).toBe('members_personal_metrics')
     expect(after.value).toBe('members_personal_metrics')
   })
@@ -621,7 +621,7 @@ describe('EvaluationGroupFormPage — analytics visibility', () => {
   it('choosing public access sets both metrics selects to inherit_group_access', async () => {
     renderAt('/evaluation-groups/new', '/evaluation-groups/new')
     const during = (await screen.findByLabelText('While active')) as HTMLSelectElement
-    const after = screen.getByLabelText('After finish') as HTMLSelectElement
+    const after = screen.getByLabelText('After close') as HTMLSelectElement
     expect(during.value).toBe('members_personal_metrics') // default before switching
     fireEvent.change(screen.getByLabelText('Access level'), { target: { value: 'public' } })
     expect(during.value).toBe('inherit_group_access')
@@ -640,7 +640,7 @@ describe('EvaluationGroupFormPage — analytics visibility', () => {
     fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Metrics grp' } })
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'd' } })
     fireEvent.change(screen.getByLabelText('While active'), { target: { value: 'all_members' } })
-    fireEvent.change(screen.getByLabelText('After finish'), {
+    fireEvent.change(screen.getByLabelText('After close'), {
       target: { value: 'inherit_group_access' },
     })
     fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-09-01' } })
@@ -758,7 +758,7 @@ describe('EvaluationGroupFormPage — analytics visibility', () => {
 
     const during = (await screen.findByLabelText('While active')) as HTMLSelectElement
     await waitFor(() => expect(during.value).toBe('all_members'))
-    expect((screen.getByLabelText('After finish') as HTMLSelectElement).value).toBe(
+    expect((screen.getByLabelText('After close') as HTMLSelectElement).value).toBe(
       'inherit_group_access',
     )
   })

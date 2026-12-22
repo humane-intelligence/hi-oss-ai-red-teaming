@@ -7,6 +7,10 @@ describe('humanizeAction', () => {
     expect(humanizeAction('ai_model.credential_set')).toBe('AI model · Credential set')
   })
 
+  it('calls the group finish action Close, as the console does', () => {
+    expect(humanizeAction('evaluation_group.finish')).toBe('Evaluation group · Close')
+  })
+
   it('renders the "ai" segment as the AI acronym, not "Ai"', () => {
     expect(humanizeAction('ai_model.delete')).toBe('AI model · Delete')
   })

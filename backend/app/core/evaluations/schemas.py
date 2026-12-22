@@ -109,6 +109,7 @@ _EXAMPLE_EVALUATION_GROUP_RESPONSE: dict[str, Any] = {
     "metrics_access_after": "owner_only",
     "start_date": "2026-03-01",
     "end_date": "2026-03-31",
+    "started_at": "2026-03-01T09:12:00Z",
     "data_license_id": None,
     "effective_license": _EXAMPLE_EFFECTIVE_LICENSE,
     "created_at": "2026-02-01T12:00:00Z",
@@ -126,6 +127,7 @@ _EXAMPLE_EVALUATION_RESPONSE: dict[str, Any] = {
     "mask_models_enabled": True,
     "data_license_id": None,
     "effective_license": _EXAMPLE_EFFECTIVE_LICENSE,
+    "group_started_at": None,
     "rejection_reason": None,
     "models": [
         {
@@ -423,6 +425,13 @@ class EvaluationGroupResponse(BaseModel):
     )
     start_date: date | None = Field(default=None, description="Day the engagement opens; `null` on a partial draft.")
     end_date: date | None = Field(default=None, description="Day it closes, if scheduled.")
+    started_at: datetime | None = Field(
+        default=None,
+        description=(
+            "When the first conversation was created while the group was `published`; `null` until then. "
+            "A `published` group with no `started_at` has not started yet."
+        ),
+    )
     data_license_id: UUID | None = Field(
         default=None,
         description="Group-level data-license override (licence id); `null` inherits the platform default.",
@@ -454,6 +463,7 @@ class EvaluationGroupResponse(BaseModel):
             "organization_id": group.organization_id,
             "start_date": group.start_date,
             "end_date": group.end_date,
+            "started_at": group.started_at,
             "data_license_id": group.data_license_id,
             "effective_license": DataLicenseSummary.from_model(group.data_license or default_license),
             "created_at": group.created_at,
@@ -643,6 +653,13 @@ class EvaluationResponse(BaseModel):
     effective_license: DataLicenseSummary = Field(
         description="Resolved licence — evaluation override, else the group's, else the platform default.",
     )
+    group_started_at: datetime | None = Field(
+        default=None,
+        description=(
+            "The parent group's `started_at`: `null` until a conversation is created while the group is "
+            "`published`. A `published` evaluation of an unstarted group has not started yet."
+        ),
+    )
     rejection_reason: str | None = Field(
         default=None,
         description=(
@@ -664,7 +681,12 @@ class EvaluationResponse(BaseModel):
 
     @classmethod
     def from_model(
-        cls, evaluation: Evaluation, *, effective_license: DataLicense, unmask_models: bool = False
+        cls,
+        evaluation: Evaluation,
+        *,
+        effective_license: DataLicense,
+        group_started_at: datetime | None,
+        unmask_models: bool = False,
     ) -> EvaluationResponse:
         """Project an `Evaluation` ORM row (with loaded `models`) into the response shape.
 
@@ -690,6 +712,7 @@ class EvaluationResponse(BaseModel):
             tags_restricted=evaluation.tags_restricted,
             data_license_id=evaluation.data_license_id,
             effective_license=DataLicenseSummary.from_model(effective_license),
+            group_started_at=group_started_at,
             rejection_reason=evaluation.rejection_reason,
             models=[EvaluationAiModelView.from_assignment(a, masked=masked) for a in evaluation.models],
             created_at=evaluation.created_at,
@@ -780,7 +803,9 @@ class EvaluationGroupDetailResponse(EvaluationGroupResponse):
             publication_blockers=publication_blockers,
             evaluations=[
                 EvaluationResponse.from_model(
-                    e, effective_license=effective_license(e.data_license, group.data_license, default=default_license)
+                    e,
+                    effective_license=effective_license(e.data_license, group.data_license, default=default_license),
+                    group_started_at=group.started_at,
                 )
                 for e in group.evaluations
             ],
