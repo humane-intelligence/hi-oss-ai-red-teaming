@@ -83,7 +83,7 @@ See [README.md](README.md) for stack overview and project layout.
 | Repo-wide housekeeping hooks only — whitespace/EOF/EOL + yaml/json/toml syntax, the subset that covers files outside `backend/`; CI's `Docs lint` job runs it when `Lint` is skipped | `make docslint` |
 | Type-check only with `ty` (also part of `lint`) | `make ty` |
 | Dep-check only with deptry (also part of `lint`) | `make deptry` |
-| Scan locked deps for known CVEs | `make audit` |
+| Scan locked deps for known CVEs (accepted advisories with no fixed release live in `pip-audit-ignore.txt`) | `make audit` |
 | Auto-format | `make format` |
 | Local gate: lint + test | `make check` |
 | Start the full docker compose stack (app, worker, beat, flower, db, redis, mailpit) | `make up` |

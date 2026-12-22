@@ -1,0 +1,3 @@
+# Advisories `make audit` skips: one ID per line, then why it is safe to skip.
+# Only for advisories with no fixed release that don't reach our code; drop the line once Dependabot bumps the package.
+CVE-2026-137940  pillow: ImageMath integer division/modulo; ImageMath is unused here

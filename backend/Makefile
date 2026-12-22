@@ -102,8 +102,8 @@ deptry: ## Run deptry unused/missing-deps check (also part of lint)
 	uv run --no-sync deptry .
 
 .PHONY: audit
-audit: ## Scan locked dependencies for known CVEs (pip-audit)
-	uv run --no-sync --with pip-audit pip-audit
+audit: ## Scan locked dependencies for known CVEs (pip-audit), skipping the IDs in pip-audit-ignore.txt
+	uv run --no-sync --with pip-audit pip-audit $$(sed -n 's/^\([A-Z][A-Z0-9-]*\).*/--ignore-vuln \1/p' pip-audit-ignore.txt)
 
 .PHONY: format
 format: ## Run ruff format + ruff check --fix
